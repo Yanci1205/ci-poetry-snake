@@ -42,6 +42,129 @@ const LOADING_LINES = [
   "给它一点时间，夜色还在落下"
 ];
 
+const LOCAL_CARD_PATTERNS = {
+  spring_night: {
+    carriers: ["晚风", "灯影", "夜露", "暗香"],
+    places: ["檐下", "窗边", "石阶", "月台"],
+    observeStates: [
+      "像一句还没说满的话。",
+      "把这一页压得更安静。",
+      "让夜色先轻了一层。"
+    ],
+    arrangeStates: [
+      "让句子有了后半句。",
+      "把空白慢慢推向纸页中央。",
+      "让这一页终于有了转折。"
+    ],
+    settleStates: [
+      "像把夜色折进掌心。",
+      "只留下很轻的一点回声。",
+      "像替这一局收住最后一下呼吸。"
+    ],
+    endings: [
+      "这一页就在这里轻轻落下。",
+      "最后留下的是能被带走的部分。",
+      "夜色到这里，刚好够写完。"
+    ]
+  },
+  sea_breeze: {
+    carriers: ["海风", "潮声", "余晖", "船铃"],
+    places: ["长堤", "港湾", "岸线", "灯塔下"],
+    observeStates: [
+      "像退潮后还没散掉的亮。",
+      "在边缘留下一点盐意。",
+      "让海面慢慢把声音放低。"
+    ],
+    arrangeStates: [
+      "让这一页有了起伏。",
+      "像把两段浪并到了一起。",
+      "把句子的边缘吹得更开一些。"
+    ],
+    settleStates: [
+      "像回港前最后一小段风。",
+      "只留下潮汐退后的空地。",
+      "像把盐粒轻轻压进纸里。"
+    ],
+    endings: [
+      "这一页带着风，刚好可以被带走。",
+      "最后留下的是潮汐退后的一点亮。",
+      "风停在这里，句子也停在这里。"
+    ]
+  },
+  rainy_city: {
+    carriers: ["雨线", "霓虹", "车窗", "回声"],
+    places: ["站台边", "玻璃后", "巷口", "高架下"],
+    observeStates: [
+      "像车窗外一闪而过的倒影。",
+      "把潮湿的光压在了边缘。",
+      "让整条路短暂地安静下来。"
+    ],
+    arrangeStates: [
+      "让这一页有了转乘前的停顿。",
+      "像把晚归时的几秒重新排好。",
+      "让句子慢慢靠近终点。"
+    ],
+    settleStates: [
+      "像便利店门口停住的一口气。",
+      "只留下玻璃上的一点雾痕。",
+      "像把城市收进更低的一层光里。"
+    ],
+    endings: [
+      "这一页像晚归时带回来的潮湿空气。",
+      "最后剩下的是一段还带水汽的停顿。",
+      "城市到这里，刚好安静了一瞬。"
+    ]
+  },
+  mountain_mist: {
+    carriers: ["山雾", "溪声", "薄晨", "风痕"],
+    places: ["石路边", "旧亭旁", "空林里", "缓坡上"],
+    observeStates: [
+      "像潮气贴在石面上的声音。",
+      "替这一页留出更深的白。",
+      "让整座山先把呼吸放慢。"
+    ],
+    arrangeStates: [
+      "让句子像沿着坡慢慢落下去。",
+      "把远近的层次轻轻推开。",
+      "让这一页多出了一点深处。"
+    ],
+    settleStates: [
+      "像雾散以前的一点亮。",
+      "只留下林间更轻的一层静。",
+      "像把脚步声折进更深的位置。"
+    ],
+    endings: [
+      "这一页像山里的一口呼吸，短而清。",
+      "最后留下的是雾散以前的一点亮。",
+      "到这里，整座山都替它收住了声音。"
+    ]
+  },
+  dreamscape: {
+    carriers: ["旧梦", "光斑", "影子", "回廊"],
+    places: ["长镜前", "月门里", "静室中", "门缝边"],
+    observeStates: [
+      "像镜面里还没散开的回声。",
+      "把这一页留在半醒的地方。",
+      "让句子先悬在空气里。"
+    ],
+    arrangeStates: [
+      "像把几个影子重新排成一行。",
+      "让这一页慢慢有了梦里的秩序。",
+      "把空白推得更深了一点。"
+    ],
+    settleStates: [
+      "像梦醒前记住的一小段光。",
+      "只留下还没散开的回音。",
+      "像把门后的静意轻轻带走。"
+    ],
+    endings: [
+      "这一页像梦醒前记住的一小段光。",
+      "最后留下的是还没散开的回音。",
+      "梦到这里，刚好够带走一页。"
+    ]
+  }
+};
+
 const appState = {
   themeKey: "spring_night",
   customTerms: [],
@@ -59,7 +182,8 @@ const appState = {
   paused: false,
   results: [],
   lastReveal: "",
-  selectedResultIndex: 0
+  selectedResultIndex: 0,
+  resultSource: ""
 };
 
 const GRID_SIZE = 12;
@@ -93,6 +217,7 @@ const nodes = {
   loadingSubline: document.getElementById("loading-subline"),
   resultCards: document.getElementById("result-cards"),
   resultRail: document.getElementById("result-rail"),
+  resultSource: document.getElementById("result-source"),
   restartBtn: document.getElementById("restart-btn")
 };
 
@@ -183,6 +308,7 @@ function startGame() {
   appState.paused = false;
   appState.lastReveal = "";
   appState.selectedResultIndex = 0;
+  appState.resultSource = "";
   appState.direction = { x: 1, y: 0 };
   appState.nextDirection = { x: 1, y: 0 };
   appState.snake = [
@@ -385,95 +511,304 @@ function endRun(reason) {
 
   setTimeout(() => {
     clearInterval(loadingTicker);
-    appState.results = generateLocalCards();
-    appState.selectedResultIndex = chooseFeaturedCardIndex(appState.results);
-    renderResults();
-    setScreen("result");
+    generatePoems()
+      .then(({ cards, selectedIndex, source }) => {
+        appState.results = cards;
+        appState.selectedResultIndex = selectedIndex;
+        appState.resultSource = source;
+        renderResults();
+        setScreen("result");
+      })
+      .catch((error) => {
+        nodes.loadingLine.textContent = "生成失败";
+        nodes.loadingSubline.textContent = error.message || "请检查 API key、网络或后端日志。";
+      });
   }, 1800);
 }
 
-function generateLocalCards() {
-  const themeLabel = THEMES[appState.themeKey].label;
-  const selectedTerms = [...appState.collectedTerms];
-  const picks = pickUniqueTerms(selectedTerms, 6);
-  const titles = buildTitles(themeLabel, picks);
-
-  return titles.map((title, index) => {
-    const cardTerms = rotateTerms(picks, index).slice(0, Math.max(4, Math.min(6, picks.length)));
+async function generatePoems() {
+  if (!shouldUseApiGeneration()) {
     return {
-      title,
-      poem: buildPoem(cardTerms, themeLabel, index),
-      terms: cardTerms,
-      date: new Date().toLocaleDateString("zh-CN")
+      ...generatePoemsLocally(),
+      source: "local"
     };
+  }
+
+  return {
+    ...(await generatePoemsFromApi()),
+    source: "ai"
+  };
+}
+
+function shouldUseApiGeneration() {
+  return window.location.protocol === "http:" || window.location.protocol === "https:";
+}
+
+async function generatePoemsFromApi() {
+  const response = await fetch("/api/generate-poems", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      theme: THEMES[appState.themeKey].label,
+      collectedTerms: appState.collectedTerms,
+      customTerms: appState.customTerms,
+      duration: appState.duration
+    })
+  });
+
+  const json = await response.json();
+  if (!response.ok) {
+    throw new Error(json.error || "生成请求失败。");
+  }
+
+  const cards = (json.cards || []).map((card) => ({
+    title: card.title,
+    poem: card.poem,
+    terms: card.used_terms || [],
+    tone: card.tone || "",
+    date: new Date().toLocaleDateString("zh-CN")
+  }));
+
+  return {
+    cards,
+    selectedIndex: Number.isInteger(json.selected_index) ? json.selected_index : 0
+  };
+}
+
+function generatePoemsLocally() {
+  const context = createLocalGenerationContext();
+  const cards = [0, 1, 2].map((variantIndex) => buildLocalCard(context, variantIndex));
+
+  return {
+    cards,
+    selectedIndex: chooseLocalSelectedIndex(cards, context)
+  };
+}
+
+function createLocalGenerationContext() {
+  const uniqueTerms = [...new Set(appState.collectedTerms.map((term) => term.trim()).filter(Boolean))];
+  const repeatedTerms = findRepeatedTerms(appState.collectedTerms);
+  const pattern = LOCAL_CARD_PATTERNS[appState.themeKey] || LOCAL_CARD_PATTERNS.spring_night;
+  const theme = THEMES[appState.themeKey];
+  const seed = computeSeed([
+    appState.themeKey,
+    appState.duration,
+    uniqueTerms.join("|"),
+    repeatedTerms.join("|")
+  ].join("::"));
+
+  return {
+    pattern,
+    themeLabel: theme.label,
+    uniqueTerms,
+    repeatedTerms,
+    duration: appState.duration,
+    collectedCount: appState.collectedTerms.length,
+    seed
+  };
+}
+
+function buildLocalCard(context, variantIndex) {
+  const builders = [buildObserveCard, buildArrangeCard, buildSettleCard];
+  return builders[variantIndex % builders.length](context, variantIndex);
+}
+
+function buildObserveCard(context, variantIndex) {
+  const terms = getTermWindow(context.uniqueTerms, variantIndex, 3, context.themeLabel);
+  const carrier = pickBySeed(context.pattern.carriers, context.seed + variantIndex * 11);
+  const place = pickBySeed(context.pattern.places, context.seed + variantIndex * 13);
+  const lineThree = buildProgressLine(context, variantIndex, terms[2]);
+
+  return createLocalCard({
+    context,
+    variantIndex,
+    usedTerms: terms,
+    title: buildLocalTitle(context, terms, variantIndex),
+    poem: [
+      `${carrier}经过${terms[0]}，${terms[1]}在${place}停住。`,
+      `${terms[2]}把空白留出来，${pickBySeed(context.pattern.observeStates, context.seed + 19 + variantIndex)}`,
+      lineThree
+    ]
   });
 }
 
-function pickUniqueTerms(terms, limit) {
-  const unique = [...new Set(terms)];
-  if (!unique.length) {
-    return THEMES[appState.themeKey].lexicon.slice(0, limit);
+function buildArrangeCard(context, variantIndex) {
+  const terms = getTermWindow(context.uniqueTerms, variantIndex + 1, 3, context.themeLabel);
+  const carrier = pickBySeed(context.pattern.carriers, context.seed + variantIndex * 17);
+  const place = pickBySeed(context.pattern.places, context.seed + variantIndex * 23);
+  const lineThree = buildDurationLine(context, variantIndex);
+
+  return createLocalCard({
+    context,
+    variantIndex,
+    usedTerms: terms,
+    title: buildLocalTitle(context, terms, variantIndex),
+    poem: [
+      `我把${terms[0]}和${terms[1]}并排放着，${carrier}先把边缘压低。`,
+      `${terms[2]}靠近${place}，${pickBySeed(context.pattern.arrangeStates, context.seed + 31 + variantIndex)}`,
+      lineThree
+    ]
+  });
+}
+
+function buildSettleCard(context, variantIndex) {
+  const terms = getTermWindow(context.uniqueTerms, variantIndex + 2, 3, context.themeLabel);
+  const place = pickBySeed(context.pattern.places, context.seed + variantIndex * 29);
+  const repeated = context.repeatedTerms[0];
+  const reflectionTerm = repeated || terms[2];
+
+  return createLocalCard({
+    context,
+    variantIndex,
+    usedTerms: repeated ? [terms[0], terms[1], reflectionTerm] : terms,
+    title: buildLocalTitle(context, terms, variantIndex),
+    poem: [
+      `${terms[0]}停住以后，${terms[1]}才慢慢显出来。`,
+      `${terms[2]}留在${place}，${pickBySeed(context.pattern.settleStates, context.seed + 41 + variantIndex)}`,
+      buildReflectionLine(context, reflectionTerm, variantIndex)
+    ]
+  });
+}
+
+function createLocalCard({ context, variantIndex, usedTerms, title, poem }) {
+  const uniqueUsedTerms = [...new Set(usedTerms.filter(Boolean))].slice(0, 3);
+  return {
+    title,
+    poem,
+    terms: uniqueUsedTerms,
+    usedTerms: uniqueUsedTerms,
+    tone: context.themeLabel,
+    date: new Date().toLocaleDateString("zh-CN"),
+    score: scoreLocalCard(poem, uniqueUsedTerms, context, variantIndex)
+  };
+}
+
+function buildLocalTitle(context, terms, variantIndex) {
+  const place = pickBySeed(context.pattern.places, context.seed + 7 + variantIndex);
+
+  if (variantIndex === 0) {
+    return `${terms[0]}和${terms[1]}`;
   }
-  return unique.slice(0, limit);
+
+  if (variantIndex === 1) {
+    return `${terms[0]}放在${place}`;
+  }
+
+  return `${terms[0]}之后`;
+}
+
+function buildProgressLine(context, variantIndex, fallbackTerm) {
+  if (context.repeatedTerms.length) {
+    const repeated = pickBySeed(context.repeatedTerms, context.seed + 53 + variantIndex);
+    return `这一局里，${repeated}反复出现，把后半句压慢了。`;
+  }
+
+  if (context.collectedCount >= 8) {
+    return `收集到第${context.collectedCount}个词时，句子才开始成形。`;
+  }
+
+  return `${fallbackTerm}把空白留了下来，句子才有地方落脚。`;
+}
+
+function buildDurationLine(context, variantIndex) {
+  if (context.duration >= 60) {
+    return `到第${context.duration}秒，节奏才真正慢下来。`;
+  }
+
+  if (context.duration >= 30) {
+    return `第${context.duration}秒以后，这一页才站稳。`;
+  }
+
+  return `这一局结束得不算晚，刚好留下最轻的一层。`;
+}
+
+function buildReflectionLine(context, reflectionTerm, variantIndex) {
+  if (context.repeatedTerms.length) {
+    return `如果这一局要带走什么，大概就是${reflectionTerm}留下的那一下停顿。`;
+  }
+
+  if (context.collectedCount >= 10) {
+    return `词收得够多以后，真正留下来的是它们之间的空白。`;
+  }
+
+  return `如果这一局要留下一页，大概就是${reflectionTerm}把节奏放慢的这一刻。`;
+}
+
+function getTermWindow(uniqueTerms, offset, count, fallbackTerm) {
+  if (!uniqueTerms.length) {
+    return Array.from({ length: count }, () => fallbackTerm);
+  }
+
+  const rotated = rotateTerms(uniqueTerms, offset);
+  const terms = [];
+
+  while (terms.length < count) {
+    terms.push(rotated[terms.length % rotated.length]);
+  }
+
+  return terms;
+}
+
+function findRepeatedTerms(terms) {
+  const counts = new Map();
+  terms.forEach((term) => {
+    const normalized = String(term).trim();
+    if (!normalized) {
+      return;
+    }
+    counts.set(normalized, (counts.get(normalized) || 0) + 1);
+  });
+
+  return [...counts.entries()]
+    .filter(([, count]) => count > 1)
+    .sort((a, b) => b[1] - a[1])
+    .map(([term]) => term);
+}
+
+function computeSeed(value) {
+  return [...String(value)].reduce((sum, char, index) => sum + char.charCodeAt(0) * (index + 1), 0);
+}
+
+function pickBySeed(items, seed) {
+  return items[Math.abs(seed) % items.length];
+}
+
+function scoreLocalCard(poem, usedTerms, context, variantIndex) {
+  const uniqueTermCount = [...new Set(usedTerms.filter(Boolean))].length;
+  const termScore = uniqueTermCount >= 2 && uniqueTermCount <= 3 ? 8 : -4;
+  const repeatedBonus = context.repeatedTerms.some((term) => poem.join("").includes(term)) ? 3 : 0;
+  const durationBonus = context.duration >= 30 && poem.join("").includes("第") ? 1 : 0;
+  const conciseBonus = poem.every((line) => line.length <= 24) ? 3 : 0;
+  const shapeBonus = variantIndex === 1 ? 1 : 0;
+  return termScore + repeatedBonus + durationBonus + conciseBonus + shapeBonus;
 }
 
 function rotateTerms(terms, offset) {
-  const safeOffset = offset % terms.length;
-  return [...terms.slice(safeOffset), ...terms.slice(0, safeOffset)];
+  if (!terms.length) {
+    return [];
+  }
+
+  const normalizedOffset = offset % terms.length;
+  return terms.slice(normalizedOffset).concat(terms.slice(0, normalizedOffset));
 }
 
-function buildTitles(themeLabel, terms) {
-  const first = terms[0] || themeLabel;
-  const second = terms[1] || "夜里";
-  return [
-    `${first}以后`,
-    `${second}那一页`,
-    `${themeLabel}慢下来`
-  ];
+function joinTerms(terms) {
+  return terms.filter(Boolean).join("、");
 }
 
-function buildPoem(terms, themeLabel, variant) {
-  const [a, b, c, d, e, f] = [
-    terms[0] || themeLabel,
-    terms[1] || "风",
-    terms[2] || "夜色",
-    terms[3] || "回声",
-    terms[4] || "灯影",
-    terms[5] || "纸页"
-  ];
+function chooseLocalSelectedIndex(cards, context) {
+  if (cards.length <= 1) {
+    return 0;
+  }
 
-  const templates = [
-    [
-      `${a}落下来时，${b}还停在路边`,
-      `${c}经过得很轻，像没有说完的话`,
-      `${d}被我捡起，放进今晚的纸页`
-    ],
-    [
-      `${a}先亮了一下，随后是${b}`,
-      `${c}把整条路收得很静`,
-      `我把${d}和${e}并排放着`,
-      `它们慢慢替这一局说完后半句`
-    ],
-    [
-      `${a}在前，${b}在后`,
-      `${c}贴着手心停了一会儿`,
-      `${d}没有走远`,
-      `只是和${f}一起，留在这一页里`
-    ]
-  ];
-
-  return templates[variant % templates.length];
-}
-
-function chooseFeaturedCardIndex(cards) {
   let bestIndex = 0;
   let bestScore = -Infinity;
 
   cards.forEach((card, index) => {
-    const uniqueTerms = new Set(card.terms).size;
-    const lineCount = card.poem.length;
-    const textLength = card.poem.join("").length;
-    const score = uniqueTerms * 3 + lineCount * 2 + textLength * 0.01;
+    const score = card.score || 0;
+
     if (score > bestScore) {
       bestScore = score;
       bestIndex = index;
@@ -491,6 +826,7 @@ function renderResults() {
 
   nodes.resultCards.innerHTML = "";
   nodes.resultRail.innerHTML = "";
+  nodes.resultSource.textContent = appState.resultSource === "ai" ? "AI 生成" : "本地生成";
 
   const lines = currentCard.poem.map((line) => `<p>${line}</p>`).join("");
   const terms = currentCard.terms.map((term) => `<span>${term}</span>`).join("");
@@ -500,7 +836,6 @@ function renderResults() {
   article.innerHTML = `
     <div>
       <div class="card-brand">
-        <strong>词</strong>
         <span class="meta-label">${THEMES[appState.themeKey].label}</span>
       </div>
       <h3 class="card-title">${currentCard.title}</h3>
@@ -566,14 +901,14 @@ function exportCard(card) {
   exportCtx.strokeRect(72, 72, 936, 1476);
 
   exportCtx.fillStyle = "#111111";
-  exportCtx.font = '88px "Helvetica Neue", Arial, sans-serif';
-  exportCtx.fillText("词", 110, 155);
+  exportCtx.font = '26px "Helvetica Neue", Arial, sans-serif';
+  exportCtx.fillText(`主题：${THEMES[appState.themeKey].label}`, 110, 155);
 
   exportCtx.font = '56px "Helvetica Neue", Arial, sans-serif';
-  exportCtx.fillText(card.title, 110, 270);
+  exportCtx.fillText(card.title, 110, 245);
 
   exportCtx.font = '38px "Iowan Old Style", "Palatino Linotype", serif';
-  let y = 380;
+  let y = 355;
   card.poem.forEach((line) => {
     exportCtx.fillText(line, 110, y);
     y += 76;
@@ -581,12 +916,11 @@ function exportCard(card) {
 
   exportCtx.fillStyle = "#6f6f69";
   exportCtx.font = '26px "Helvetica Neue", Arial, sans-serif';
-  exportCtx.fillText(`主题：${THEMES[appState.themeKey].label}`, 110, 1190);
-  exportCtx.fillText(`本局词栏：${card.terms.join(" / ")}`, 110, 1260, 860);
+  exportCtx.fillText(`本局词栏：${card.terms.join(" / ")}`, 110, 1190, 860);
   exportCtx.fillText(card.date, 110, 1450);
 
   const link = document.createElement("a");
-  link.download = `词-${card.title}.png`;
+  link.download = `${card.title}.png`;
   link.href = exportCanvas.toDataURL("image/png");
   link.click();
 }
@@ -674,6 +1008,7 @@ function resetToStart() {
   appState.duration = 0;
   appState.lastReveal = "";
   appState.selectedResultIndex = 0;
+  appState.resultSource = "";
   renderCollectedTerms();
   renderRevealLine();
   drawIdleCanvas();

@@ -97,38 +97,36 @@ label {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  padding-bottom: 0;
 }
 
 .intro-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--line);
+  display: none;
 }
 
 .intro-frame {
   display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(320px, 1fr);
-  gap: 22px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.18fr) minmax(320px, 0.82fr);
+  gap: 32px;
+  align-items: start;
   padding-top: 18px;
 }
 
 .intro-left {
   display: grid;
-  gap: 18px;
+  gap: 22px;
+  min-width: 0;
 }
 
 .panel-copy {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .intro-title {
   margin: 0;
   font-family: var(--display-font);
-  font-size: clamp(30px, 3vw, 44px);
+  font-size: clamp(30px, 2.7vw, 40px);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.05em;
@@ -172,6 +170,7 @@ label {
 select,
 input {
   width: 100%;
+  min-width: 0;
   padding: 10px 0;
   border: 0;
   border-bottom: 1px solid var(--line-strong);
@@ -226,6 +225,9 @@ input:focus {
 }
 
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 38px;
   padding: 0 16px;
   border: 1px solid var(--ink);
@@ -255,11 +257,12 @@ input:focus {
   display: grid;
   place-items: center;
   min-height: 100%;
+  min-width: 0;
 }
 
 .preview-stack {
   position: relative;
-  width: min(100%, 420px);
+  width: min(100%, 400px);
   height: 420px;
 }
 
@@ -271,11 +274,11 @@ input:focus {
 }
 
 .preview-card-back {
-  transform: translate(34px, 34px);
+  inset: 34px 0 0 34px;
 }
 
 .preview-card-mid {
-  transform: translate(18px, 18px);
+  inset: 18px 0 0 18px;
 }
 
 .preview-card-front {
@@ -328,6 +331,17 @@ input:focus {
   margin: 0;
   font-size: 18px;
   line-height: 1.55;
+}
+
+.custom-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.custom-input-row .button {
+  flex: 0 0 auto;
+  min-width: 88px;
+  white-space: nowrap;
 }
 
 .game-panel {
@@ -487,22 +501,11 @@ canvas {
 }
 
 .card-brand {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: end;
-  gap: 10px;
+  display: flex;
+  justify-content: flex-end;
   padding-bottom: 12px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--line);
-}
-
-.card-brand strong {
-  font-size: 52px;
-  line-height: 0.9;
-}
-
-.card-brand .meta-label {
-  justify-self: end;
 }
 
 .card-title {
@@ -585,6 +588,37 @@ canvas {
   .preview-stack {
     width: 100%;
     height: 360px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .intro-title {
+    white-space: nowrap;
+  }
+
+  .theme-block,
+  .custom-block,
+  .cta-row {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 12px 18px;
+    align-items: center;
+  }
+
+  .theme-block label,
+  .custom-block label {
+    grid-column: 1;
+  }
+
+  .theme-block select,
+  .custom-block .custom-input-row,
+  .custom-block .token-row,
+  .cta-row .button {
+    grid-column: 2;
+  }
+
+  .cta-row .button {
+    justify-self: start;
   }
 }
 

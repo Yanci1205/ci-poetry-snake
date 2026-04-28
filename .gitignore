@@ -1,5 +1,13 @@
 .DS_Store
 Thumbs.db
+
 node_modules/
 dist/
+build/
+coverage/
+
 .env
+.env.local
+.env.*.local
+
+*.log

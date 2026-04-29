@@ -93,6 +93,12 @@ label {
   padding: 18px;
 }
 
+.intro-panel {
+  border: 0;
+  background: transparent;
+  padding: 18px 0 0;
+}
+
 .intro-head {
   display: flex;
   align-items: center;
@@ -104,18 +110,43 @@ label {
   display: none;
 }
 
-.intro-frame {
+.intro-flow {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(320px, 0.82fr);
-  gap: 32px;
-  align-items: start;
+  gap: 0;
   padding-top: 18px;
+  background: transparent;
 }
 
-.intro-left {
+.intro-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: clamp(520px, 76vh, 760px);
+  padding: clamp(28px, 5vw, 72px);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 16%),
+    radial-gradient(circle at 50% 52%, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 24%),
+    linear-gradient(180deg, #b1aba1 0%, #d4cdc2 28%, #eae5dc 56%, #f4f1eb 78%, #f7f5ef 100%);
+  overflow: hidden;
+}
+
+.intro-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: clamp(96px, 12vw, 148px);
+  background: linear-gradient(180deg, rgba(247, 245, 239, 0) 0%, rgba(243, 243, 241, 0.98) 100%);
+  pointer-events: none;
+}
+
+.intro-form-section {
   display: grid;
   gap: 22px;
-  min-width: 0;
+  width: min(100%, 1040px);
+  margin: clamp(18px, 4vh, 40px) auto 0;
+  padding: 0 18px clamp(120px, 14vh, 176px);
+  background: var(--bg);
 }
 
 .panel-copy {
@@ -161,6 +192,27 @@ label {
 
 .custom-block {
   border-top: 1px solid var(--line);
+}
+
+.custom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.inline-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.custom-actions .button {
+  min-height: 32px;
+  padding: 0 14px;
 }
 
 .cta-row {
@@ -253,42 +305,111 @@ input:focus {
   color: var(--surface);
 }
 
-.intro-right {
+.preview-gallery {
   display: grid;
-  place-items: center;
-  min-height: 100%;
-  min-width: 0;
+  width: min(100%, 1120px);
+  gap: 24px;
 }
 
-.preview-stack {
-  position: relative;
-  width: min(100%, 400px);
-  height: 420px;
-}
-
-.preview-card {
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--line);
-  background: #ffffff;
-}
-
-.preview-card-back {
-  inset: 34px 0 0 34px;
-}
-
-.preview-card-mid {
-  inset: 18px 0 0 18px;
-}
-
-.preview-card-front {
-  padding: 18px;
+.preview-gallery-copy {
   display: grid;
-  align-content: start;
-  gap: 16px;
+  justify-items: start;
+  gap: 6px;
 }
 
-.preview-card-head,
+.preview-gallery-note {
+  margin: 0;
+  max-width: 30ch;
+  color: #3d3b37;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.intro-preview-stage {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  min-height: clamp(280px, 34vw, 400px);
+  padding: 14px 132px 6px 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  scroll-padding-right: 132px;
+}
+
+.intro-preview-stage::-webkit-scrollbar {
+  display: none;
+}
+
+.intro-preview-card {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 124px;
+  width: 124px;
+  min-width: 124px;
+  height: 152px;
+  padding: 10px 9px 12px;
+  border: 1px solid rgba(16, 16, 16, 0.1);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(249, 248, 243, 0.94) 100%);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: 0 12px 28px rgba(24, 22, 20, 0.08);
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    width 220ms ease,
+    min-width 220ms ease,
+    height 220ms ease,
+    padding 220ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.intro-preview-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(16, 16, 16, 0.22);
+}
+
+.intro-preview-card-active {
+  flex-basis: 248px;
+  width: 248px;
+  min-width: 248px;
+  height: 336px;
+  padding: 20px 20px 22px;
+  transform: translateY(-36px);
+  border-color: rgba(16, 16, 16, 0.2);
+  box-shadow: 0 24px 48px rgba(24, 22, 20, 0.14);
+}
+
+.intro-preview-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.intro-preview-card-index,
+.intro-preview-card-theme {
+  font-family: var(--display-font);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.intro-preview-card-index,
+.intro-preview-card-theme {
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.intro-preview-card-index {
+  color: rgba(16, 16, 16, 0.36);
+}
+
+.intro-preview-card-theme {
+  color: rgba(16, 16, 16, 0.62);
+}
+
 .game-topbar,
 .result-head {
   display: flex;
@@ -297,19 +418,13 @@ input:focus {
   align-items: flex-start;
 }
 
-.preview-card-front strong,
 .card-brand strong {
   font-family: var(--display-font);
   font-weight: 700;
   letter-spacing: -0.06em;
 }
 
-.preview-card-front strong {
-  font-size: 42px;
-  line-height: 0.9;
-}
-
-.preview-card-front h3,
+.intro-preview-card-title,
 .card-title,
 .term-panel h3,
 .game-topbar h2,
@@ -322,15 +437,59 @@ input:focus {
   letter-spacing: -0.05em;
 }
 
-.preview-card-front h3 {
-  font-size: 26px;
+.intro-preview-card-title {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.18;
 }
 
-.preview-card-front p,
+.intro-preview-card-poem {
+  display: none;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.intro-preview-card-poem p,
 .poem-lines p {
   margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.intro-preview-card-active .intro-preview-card-title {
+  margin-top: 10px;
   font-size: 18px;
-  line-height: 1.55;
+  line-height: 1.22;
+}
+
+.intro-preview-card-active .intro-preview-card-poem {
+  display: grid;
+  gap: 12px;
+}
+
+.intro-preview-card-active .intro-preview-card-poem p {
+  font-size: 15px;
+  line-height: 1.72;
+}
+
+.intro-preview-card-terms {
+  display: block;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgba(16, 16, 16, 0.1);
+  color: rgba(16, 16, 16, 0.56);
+  font-family: var(--display-font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+
+.intro-preview-card-terms {
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
 }
 
 .custom-input-row input {
@@ -345,6 +504,7 @@ input:focus {
 }
 
 .game-panel {
+  position: relative;
   padding: 16px;
 }
 
@@ -456,6 +616,83 @@ canvas {
   background: #ffffff;
 }
 
+.generation-overlay {
+  position: absolute;
+  inset: 16px;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background:
+    linear-gradient(180deg, rgba(251, 251, 249, 0.92) 0%, rgba(243, 243, 241, 0.97) 100%);
+  border: 1px solid rgba(16, 16, 16, 0.08);
+  backdrop-filter: blur(4px);
+  z-index: 4;
+}
+
+.generation-panel {
+  width: min(100%, 1080px);
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.82);
+  text-align: center;
+}
+
+.generation-panel .kicker {
+  display: block;
+  margin-bottom: 18px;
+}
+
+.generation-sequence {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.generation-step {
+  margin: 0;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 260ms ease, transform 260ms ease;
+}
+
+.generation-step-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.generation-line {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  min-height: 1.2em;
+  width: 100%;
+  margin-top: 4px;
+  font-family: var(--display-font);
+  font-size: clamp(30px, 4.4vw, 60px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  text-align: center;
+}
+
+.generation-line-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: clamp(8px, 1.2vw, 16px);
+  white-space: nowrap;
+}
+
+.generation-line-char {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+.generation-step-falling span {
+  animation: ink-fall-once 0.95s ease-out both;
+  animation-delay: var(--char-delay);
+}
+
 .hint-title {
   margin: 0 0 6px;
   font-family: var(--display-font);
@@ -488,14 +725,14 @@ canvas {
 .poem-card {
   display: grid;
   grid-template-rows: auto 1fr auto;
-  min-height: 520px;
+  min-height: 460px;
   padding: 18px;
   border: 1px solid var(--line);
   background: #ffffff;
 }
 
 .poem-card-featured {
-  min-height: 560px;
+  min-height: 500px;
   max-width: 1120px;
   margin: 0 auto;
 }
@@ -503,46 +740,70 @@ canvas {
 .card-brand {
   display: flex;
   justify-content: flex-end;
-  padding-bottom: 12px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 10px;
+  margin-bottom: 18px;
+}
+
+.card-brand::before {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+}
+
+.card-brand .meta-label {
+  flex: 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 0.1em;
 }
 
 .card-title {
-  margin-bottom: 18px;
+  margin-bottom: 22px;
   font-size: 30px;
 }
 
 .poem-lines {
   display: grid;
   gap: 10px;
-  margin-bottom: 26px;
+  margin-bottom: 136px;
 }
 
 .card-meta {
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 
 .term-ribbon {
-  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 
 .term-ribbon span {
-  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 16px;
+  min-width: 72px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: #fbfbfa;
   font-family: var(--display-font);
   font-size: 11px;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.05em;
+  line-height: 1;
 }
 
 .card-footer {
   justify-content: space-between;
   align-items: end;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
@@ -579,15 +840,46 @@ canvas {
   }
 }
 
+@keyframes ink-fall-once {
+  0% {
+    opacity: 0.96;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+
+  38% {
+    opacity: 0.86;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+
+  100% {
+    opacity: 0.12;
+    transform: translateY(26px);
+    filter: blur(6px);
+  }
+}
+
 @media (max-width: 1024px) {
-  .intro-frame,
   .game-layout {
     grid-template-columns: 1fr;
   }
 
-  .preview-stack {
-    width: 100%;
-    height: 360px;
+  .intro-hero {
+    min-height: 460px;
+    padding: 24px;
+  }
+
+  .intro-form-section {
+    padding: 0 0 56px;
+  }
+
+  .preview-gallery {
+    gap: 18px;
+  }
+
+  .generation-overlay {
+    inset: 12px;
   }
 }
 
@@ -633,6 +925,56 @@ canvas {
     padding: 10px 12px;
   }
 
+  .intro-hero {
+    min-height: 380px;
+    padding: 18px;
+  }
+
+  .intro-form-section {
+    margin-top: 16px;
+    padding: 0 0 40px;
+  }
+
+  .preview-gallery-note {
+    font-size: 14px;
+  }
+
+  .intro-preview-stage {
+    gap: 10px;
+    min-height: 244px;
+    padding: 8px 104px 0 0;
+    scroll-padding-right: 104px;
+  }
+
+  .intro-preview-card {
+    flex-basis: 104px;
+    width: 104px;
+    min-width: 104px;
+    height: 132px;
+    padding: 9px;
+  }
+
+  .intro-preview-card-active {
+    flex-basis: 188px;
+    width: 188px;
+    min-width: 188px;
+    height: 268px;
+    padding: 14px;
+    transform: translateY(-22px);
+  }
+
+  .intro-preview-card-title {
+    font-size: 12px;
+  }
+
+  .intro-preview-card-active .intro-preview-card-title {
+    font-size: 16px;
+  }
+
+  .intro-preview-card-active .intro-preview-card-poem p {
+    font-size: 13px;
+  }
+
   .game-topbar,
   .result-head,
   .term-panel-head,
@@ -644,5 +986,13 @@ canvas {
 
   canvas {
     width: 100%;
+  }
+
+  .custom-actions {
+    align-items: flex-start;
+  }
+
+  .generation-panel {
+    padding: 24px 18px;
   }
 }

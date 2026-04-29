@@ -31,36 +31,41 @@ const CARD_ROLES = [
     key: "scene_observation",
     label: "观察卡",
     instruction: [
-      "Write exactly one card.",
-      "This card must be scene-led and observational.",
-      "Use minimal or no first-person voice.",
-      "Let the movement come from image, weather, light, distance, or position changes."
+      "这一张以观察为主。",
+      "少用或不用第一人称。",
+      "重点写看到的事物怎样出现、移动、停住或互相靠近。"
     ].join(" ")
   },
   {
     key: "arranged_juxtaposition",
     label: "编排卡",
     instruction: [
-      "Write exactly one card.",
-      "This card must feel arranged or juxtaposed.",
-      "It may use one light first-person gesture such as 我把……并排放着.",
-      "The motion should come from placing, contrasting, aligning, or crossing two things."
+      "这一张重点写两样事物怎样被放在一起看。",
+      "可以有很轻的第一人称动作，但动作必须现实可成立。",
+      "重点不是抒情，而是让两样东西之间的关系变清楚。"
     ].join(" ")
   },
   {
     key: "aftermath_settling",
     label: "收束卡",
     instruction: [
-      "Write exactly one card.",
-      "This card must feel like an aftermath or settling moment.",
-      "The final line should create a clearer inward turn or emotional landing.",
-      "Avoid repeating the sentence pattern of the other cards."
+      "这一张重点写事情停下来以后，剩下了什么。",
+      "最后一句要更内收，但不要突然拔高。"
     ].join(" ")
   }
 ];
 
-const MAX_CARD_ATTEMPTS = 3;
+const CANDIDATES_PER_REQUEST = 4;
+const MAX_CANDIDATE_BATCH_ATTEMPTS = 2;
 const GENERIC_TITLES = new Set(["回声", "未命名", "悬置", "片段", "夜色", "那一页", "一页"]);
+const TITLE_TEMPLATE_PATTERNS = [
+  /^[^，。！？；]{1,6}与[^，。！？；]{1,6}$/,
+  /^[^，。！？；]{1,6}和[^，。！？；]{1,6}$/,
+  /还在$/,
+  /放在这里$/,
+  /留下的一页$/,
+  /的结果$/
+];
 const STYLE_BLOCKLIST = [
   { token: "灵魂", feedback: "避免空泛抽象词，如“灵魂”" },
   { token: "宿命", feedback: "避免空泛抽象词，如“宿命”" },
@@ -204,16 +209,18 @@ async function requestModel({ theme, collectedTerms, customTerms, duration }) {
 
   return {
     selected_index: chooseSelectedCardIndex(cards, collectedTerms),
+    source: cards.some((card) => card.generation_origin === "fallback") ? "ai-fallback" : "ai",
     cards
   };
 }
 
 async function requestSingleCard({ theme, collectedTerms, customTerms, duration, role, index }) {
   let feedback = [];
-  let latestCard = null;
+  let bestCandidate = null;
+  let bestScore = -Infinity;
 
-  for (let attempt = 0; attempt < MAX_CARD_ATTEMPTS; attempt += 1) {
-    latestCard =
+  for (let attempt = 0; attempt < MAX_CANDIDATE_BATCH_ATTEMPTS; attempt += 1) {
+    const candidates =
       LLM_API_STYLE === "chat_completions"
         ? await requestChatCompletions({
             theme,
@@ -222,6 +229,7 @@ async function requestSingleCard({ theme, collectedTerms, customTerms, duration,
             duration,
             role,
             index,
+            candidateCount: CANDIDATES_PER_REQUEST,
             feedback,
             attempt
           })
@@ -232,24 +240,66 @@ async function requestSingleCard({ theme, collectedTerms, customTerms, duration,
             duration,
             role,
             index,
+            candidateCount: CANDIDATES_PER_REQUEST,
             feedback,
             attempt
           });
 
-    const issues = evaluateCardIssues(latestCard, collectedTerms);
-    if (!issues.length) {
-      return latestCard;
+    const rankedCandidates = candidates
+      .map((candidate) => {
+        const issues = evaluateCardIssues(candidate, collectedTerms);
+        return {
+          ...candidate,
+          generation_origin: "ai",
+          generation_issues: issues,
+          generation_score: scoreCandidateCard(candidate, collectedTerms)
+        };
+      })
+      .sort((a, b) => b.generation_score - a.generation_score);
+
+    const passingCandidate = rankedCandidates.find((candidate) => !candidate.generation_issues.length);
+    if (passingCandidate) {
+      return finalizeCandidateSelection(passingCandidate);
     }
 
-    feedback = issues;
+    const topCandidate = rankedCandidates[0];
+    if (topCandidate && topCandidate.generation_score > bestScore) {
+      bestScore = topCandidate.generation_score;
+      bestCandidate = topCandidate;
+    }
+
+    feedback = topCandidate?.generation_issues || feedback;
   }
 
-  return latestCard && !hasCriticalIssues(evaluateCardIssues(latestCard, collectedTerms))
-    ? latestCard
-    : buildFallbackCard(index, collectedTerms, theme);
+  if (bestCandidate && !hasCriticalIssues(bestCandidate.generation_issues)) {
+    return finalizeCandidateSelection(bestCandidate);
+  }
+
+  return buildFallbackCard(index, collectedTerms, theme);
 }
 
-async function requestResponsesApi({ theme, collectedTerms, customTerms, duration, role, index, feedback, attempt }) {
+function finalizeCandidateSelection(candidate) {
+  return {
+    title: candidate.title,
+    poem: candidate.poem,
+    used_terms: candidate.used_terms,
+    tone: candidate.tone,
+    generation_origin: candidate.generation_origin || "ai",
+    generation_issues: Array.isArray(candidate.generation_issues) ? candidate.generation_issues : []
+  };
+}
+
+async function requestResponsesApi({
+  theme,
+  collectedTerms,
+  customTerms,
+  duration,
+  role,
+  index,
+  candidateCount,
+  feedback,
+  attempt
+}) {
   const response = await fetch(`${LLM_BASE_URL}/responses`, {
     method: "POST",
     headers: {
@@ -258,16 +308,25 @@ async function requestResponsesApi({ theme, collectedTerms, customTerms, duratio
     },
     body: JSON.stringify({
       model: LLM_MODEL,
-      temperature: 0.9,
-      max_output_tokens: 420,
-      instructions: buildInstructions(theme, role, feedback, attempt),
-      input: buildUserInput({ theme, collectedTerms, customTerms, duration, role, feedback, attempt }),
+      temperature: 0.5,
+      max_output_tokens: 1400,
+      instructions: buildInstructions(theme, role, candidateCount, feedback, attempt),
+      input: buildUserInput({
+        theme,
+        collectedTerms,
+        customTerms,
+        duration,
+        role,
+        candidateCount,
+        feedback,
+        attempt
+      }),
       text: {
         format: {
           type: "json_schema",
-          name: `${role.key}_card`,
+          name: `${role.key}_card_bundle`,
           strict: true,
-          schema: singlePoemCardSchema()
+          schema: candidateBundleSchema(candidateCount)
         }
       }
     })
@@ -280,10 +339,20 @@ async function requestResponsesApi({ theme, collectedTerms, customTerms, duratio
     throw buildProviderError(response.status, message, json);
   }
 
-  return extractResponsesStructuredJson(json, { theme, collectedTerms, index });
+  return extractResponsesStructuredJson(json, { theme, collectedTerms, index, candidateCount });
 }
 
-async function requestChatCompletions({ theme, collectedTerms, customTerms, duration, role, index, feedback, attempt }) {
+async function requestChatCompletions({
+  theme,
+  collectedTerms,
+  customTerms,
+  duration,
+  role,
+  index,
+  candidateCount,
+  feedback,
+  attempt
+}) {
   const response = await fetch(`${LLM_BASE_URL}/chat/completions`, {
     method: "POST",
     headers: {
@@ -292,9 +361,18 @@ async function requestChatCompletions({ theme, collectedTerms, customTerms, dura
     },
     body: JSON.stringify({
       model: LLM_MODEL,
-      temperature: 0.9,
-      max_tokens: 420,
-      messages: buildChatMessages({ theme, collectedTerms, customTerms, duration, role, feedback, attempt })
+      temperature: 0.5,
+      max_tokens: 1400,
+      messages: buildChatMessages({
+        theme,
+        collectedTerms,
+        customTerms,
+        duration,
+        role,
+        candidateCount,
+        feedback,
+        attempt
+      })
     })
   });
 
@@ -305,60 +383,79 @@ async function requestChatCompletions({ theme, collectedTerms, customTerms, dura
     throw buildProviderError(response.status, message, json);
   }
 
-  return extractChatStructuredJson(json, { theme, collectedTerms, index });
+  return extractChatStructuredJson(json, { theme, collectedTerms, index, candidateCount });
 }
 
-function buildInstructions(theme, role, feedback = [], attempt = 0) {
+function buildInstructions(theme, role, candidateCount, feedback = [], attempt = 0) {
   const instructionParts = [
-    "You are writing one Chinese poem card for a minimalist web artwork called 词.",
-    "Write like a contemporary Chinese essayist-poet: modern, restrained, exact, and image-led.",
-    "The card must feel quiet, contemporary, precise, and controlled.",
-    "Prefer concrete nouns, verbs, light scene shifts, and accurate relations between things.",
-    "Use fewer words, but make each word count.",
-    "Do not sound like slogans, inspirational quotes, or generic AI prose.",
-    "Do not sound ornate, floaty, sentimental, mystical, or pseudo-philosophical.",
-    "Do not imitate classical Chinese poetry or archaic diction.",
-    `Theme: ${theme}.`,
-    `Card role: ${role.label}.`,
+    `你在为网页互动作品《词》写 ${candidateCount} 个中文结果卡候选。`,
+    "目标不是堆砌诗意，而是把这一局收集到的词，写成一段能读懂、能成立、能留下来的中文。",
+    "像当代中文写作者，克制、准确、清醒。",
+    "先让句子成立，再考虑气质。",
+    "优先写具体事物、位置、动作、光线、天气、距离和前后关系。",
+    "把它写成一小段能被人直接读懂的中文，而不是一组气氛词。",
+    "不要空泛抒情，不要故作玄虚，不要写成鸡汤或 AI 腔。",
+    "不要模仿古诗，不要文言，不要古风。",
+    `主题：${theme}。`,
+    `卡片角色：${role.label}。`,
     role.instruction,
-    "Select only the most useful 2 or 3 collected terms for this card.",
-    "If the player collected 4 or more terms, do not try to use them all.",
-    "This single card must contain at least two exact collected terms in the title or poem lines.",
-    "Use exactly 2 or 3 exact collected terms in the title or poem lines whenever possible.",
-    "used_terms must only contain exact items from collected_terms, never placeholders such as ??, 某个词, 意象, or invented words.",
-    "Do not use generic titles like 回声, 未命名, 悬置, 片段, 夜色, 这一页 unless the title is anchored by collected terms.",
-    "Avoid decorative adverbs and overripe lyrical diction such as 温柔地, 静静地, 轻轻地, 仿佛, 灵魂, 宿命, 宇宙, 永恒, 缱绻, 呢喃, 治愈.",
-    "Each line should stay fairly short and precise. Avoid explanatory sentences.",
-    "You may lightly reorder terms for fluency, but do not drift far from the collected material.",
-    "Write 3 to 5 lines only.",
-    "Return one card only, not multiple candidates.",
-    "All output must be in simplified Chinese."
+    "每张卡只选 2 到 3 个最有用的已收集词，不追求全覆盖。",
+    "如果玩家收集了 4 个或更多词，也不要把所有词都塞进去。",
+    "正文里至少要出现 2 个原样照抄的 collected_terms。",
+    "used_terms 只能填写 collected_terms 中真实存在的原词，不能编造，不能改写，不能用占位词。",
+    "标题要具体，尽量像这一段内容自然长出来的标题，不要像通用题目。",
+    "不要使用“X与Y”“X和Y”这种省事的并列标题模板。",
+    "避免“温柔地、静静地、轻轻地、悄悄地、仿佛、灵魂、宿命、宇宙、永恒、缱绻、呢喃、治愈”这类过熟或悬浮词。",
+    "每一句都要单独读通。",
+    "动作、方位、因果、物体关系必须说得通。",
+    "如果一句话换成普通中文也说不通，就重写。",
+    "行数不预设，按内容自然收住；能短则短，但必须完整。",
+    "避免库存式气氛句，不要只写“被路灯拉长”“水汽沾湿袖口”这类看似有画面、实际没有新关系的句子。",
+    "可以为通顺轻微调整词语落点，但不要偏离玩家这一局收集到的材料。",
+    `一次返回 ${candidateCount} 个候选版本。`,
+    "这几个候选不要只换同义词；标题、起句、推进方式、观察焦点要有差异。",
+    "全部输出使用简体中文。",
+    "只返回 1 个 JSON 对象。"
   ];
 
   if (attempt > 0 && feedback.length) {
-    instructionParts.push(`Previous attempt had these problems: ${feedback.join(" ; ")}.`);
-    instructionParts.push("Rewrite the card and fix every problem above while keeping the role distinct.");
+    instructionParts.push(`上一版的问题：${feedback.join("；")}。`);
+    instructionParts.push("请完整重写，并逐条修正这些问题，同时保持当前卡片角色的区分度。");
   }
 
   return instructionParts.join(" ");
 }
 
-function buildChatMessages({ theme, collectedTerms, customTerms, duration, role, feedback = [], attempt = 0 }) {
+function buildChatMessages({
+  theme,
+  collectedTerms,
+  customTerms,
+  duration,
+  role,
+  candidateCount,
+  feedback = [],
+  attempt = 0
+}) {
   return [
     {
       role: "system",
       content: [
-        buildInstructions(theme, role, feedback, attempt),
-        "Return valid JSON only. Do not wrap the JSON in markdown fences.",
-        "The JSON must follow this shape exactly:",
-        JSON.stringify(singleCardOutputShape(), null, 2),
-        "Hard constraints:",
-        "- Return one card object only.",
-        "- The poem must have 3 to 5 lines.",
-        "- The title should be specific, not generic.",
-        "- The card must include exactly 2 or 3 exact collected terms in title or poem whenever possible.",
-        "- used_terms must be a subset of collected_terms.",
-        "- Prefer concise lines and precise modern wording over rich decoration."
+        buildInstructions(theme, role, candidateCount, feedback, attempt),
+        "只返回合法 JSON，不要使用 Markdown 代码块。",
+        "JSON 结构必须严格符合下面的示例：",
+        JSON.stringify(candidateBundleOutputShape(candidateCount), null, 2),
+        "硬性约束：",
+        `- 只返回 1 个对象，候选卡放在 candidates 数组里，数量必须是 ${candidateCount}。`,
+        "- title 必须具体，不能空泛。",
+        "- 不要使用“X与Y”“X和Y”这种模板标题。",
+        "- 正文里至少出现 2 个原样 collected_terms。",
+        "- used_terms 必须是 collected_terms 的子集。",
+        "- 每一行都必须独立可读，不要把半句话拆到下一行。",
+        "- 动作、方位、因果和物体关系必须说得通。",
+        "- 行数不预设，但整张卡必须短小、完整。",
+        "- 不要使用库存式气氛句。",
+        "- 不同候选之间不要只做表面改写。",
+        "- 宁可更少，也要更准；宁可克制，也不要装饰。"
       ].join("\n")
     },
     {
@@ -371,18 +468,24 @@ function buildChatMessages({ theme, collectedTerms, customTerms, duration, role,
           custom_terms: customTerms,
           card_role: role.key,
           requirements: {
-            line_range_per_card: [3, 5],
+            candidate_count: candidateCount,
             preferred_used_terms_range: [2, 3],
             return_selected_index: false,
-            banned_title_examples: ["回声", "未命名", "悬置", "片段", "夜色", "那一页"],
+            banned_title_examples: Array.from(GENERIC_TITLES),
             banned_style_tokens: STYLE_BLOCKLIST.map((item) => item.token),
             output_rules: [
               "输出必须是合法 JSON",
               "used_terms 只能从 collected_terms 中逐字拷贝",
               "不要输出 ?? 或占位词",
               "优先只使用 2 到 3 个词，不要把所有词都塞进去",
-              "措辞要像现代中文写作者，少而准，不要悬浮辞藻",
-              "只输出 1 张卡",
+              "措辞要像当代中文写作者，少而准，不要悬浮辞藻",
+              "不要使用 X与Y、X和Y 这种模板标题",
+              "每一行必须单独读通，不要把一句话拆开换行",
+              "动作和关系必须成立，不要硬造意象动作",
+              "不要使用库存式气氛句",
+              "行数不预设，但整张卡要短小完整",
+              `返回 ${candidateCount} 个候选，放进 candidates 数组`,
+              "候选之间不要只做表面改写",
               "不要返回 selected_index"
             ],
             revision_feedback: attempt > 0 ? feedback : []
@@ -395,7 +498,16 @@ function buildChatMessages({ theme, collectedTerms, customTerms, duration, role,
   ];
 }
 
-function buildUserInput({ theme, collectedTerms, customTerms, duration, role, feedback = [], attempt = 0 }) {
+function buildUserInput({
+  theme,
+  collectedTerms,
+  customTerms,
+  duration,
+  role,
+  candidateCount,
+  feedback = [],
+  attempt = 0
+}) {
   return [
     {
       role: "user",
@@ -410,10 +522,12 @@ function buildUserInput({ theme, collectedTerms, customTerms, duration, role, fe
               custom_terms: customTerms,
               card_role: role.key,
               requirements: {
-                line_range_per_card: [3, 5],
+                candidate_count: candidateCount,
                 preferred_used_terms_range: [2, 3],
                 banned_style_tokens: STYLE_BLOCKLIST.map((item) => item.token),
-                writing_style: "现代、克制、精准，接近当代中文写作者的短诗或短随笔",
+                writing_style: "现代、克制、准确，像一小段能直接读懂的当代中文",
+                line_count_policy: "行数不预设，按内容自然收住；能短则短，但必须完整",
+                candidate_diversity: "候选之间的标题、起句、推进方式、观察焦点要有差异",
                 return_selected_index: false
               },
               revision_feedback: attempt > 0 ? feedback : []
@@ -436,8 +550,7 @@ function singlePoemCardSchema() {
       title: { type: "string" },
       poem: {
         type: "array",
-        minItems: 3,
-        maxItems: 5,
+        minItems: 1,
         items: { type: "string" }
       },
       used_terms: {
@@ -451,12 +564,34 @@ function singlePoemCardSchema() {
   };
 }
 
+function candidateBundleSchema(candidateCount) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["candidates"],
+    properties: {
+      candidates: {
+        type: "array",
+        minItems: candidateCount,
+        maxItems: candidateCount,
+        items: singlePoemCardSchema()
+      }
+    }
+  };
+}
+
 function singleCardOutputShape() {
   return {
     title: "标题",
     poem: ["第 1 行", "第 2 行", "第 3 行"],
     used_terms: ["词1", "词2"],
     tone: "quiet"
+  };
+}
+
+function candidateBundleOutputShape(candidateCount) {
+  return {
+    candidates: Array.from({ length: candidateCount }, () => singleCardOutputShape())
   };
 }
 
@@ -472,7 +607,7 @@ function extractResponsesStructuredJson(apiResponse, context) {
     throw new Error("No structured output text returned by the model.");
   }
 
-  return parseSinglePoemCard(outputText, context);
+  return parseCandidateBundle(outputText, context);
 }
 
 function extractChatStructuredJson(apiResponse, context) {
@@ -483,7 +618,7 @@ function extractChatStructuredJson(apiResponse, context) {
     throw new Error("No text content returned by the model.");
   }
 
-  return parseSinglePoemCard(outputText, context);
+  return parseCandidateBundle(outputText, context);
 }
 
 function normalizeMessageContent(messageContent) {
@@ -517,6 +652,21 @@ function parseSinglePoemCard(rawText, context) {
     throw new Error("Model output did not contain a card object.");
   }
   return normalizeCard(parsed, context?.index || 0, context?.collectedTerms || [], context?.theme);
+}
+
+function parseCandidateBundle(rawText, context) {
+  const parsed = JSON.parse(extractJsonObject(rawText));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Model output did not contain a candidate bundle object.");
+  }
+
+  if (!Array.isArray(parsed.candidates) || !parsed.candidates.length) {
+    throw new Error("Model output did not contain a candidates array.");
+  }
+
+  return parsed.candidates.map((candidate) =>
+    normalizeCard(candidate, context?.index || 0, context?.collectedTerms || [], context?.theme)
+  );
 }
 
 function extractJsonObject(rawText) {
@@ -565,7 +715,9 @@ function normalizeCard(card, index, collectedTerms, theme) {
     title,
     poem: poem.length ? poem : buildFallbackPoem(usedTerms, theme, index),
     used_terms: usedTerms,
-    tone: normalizeTone(card?.tone, theme)
+    tone: normalizeTone(card?.tone, theme),
+    generation_origin: card?.generation_origin || "ai",
+    generation_issues: Array.isArray(card?.generation_issues) ? card.generation_issues : []
   };
 }
 
@@ -573,7 +725,7 @@ function normalizePoemLines(lines) {
   const normalized = Array.isArray(lines)
     ? lines.map((line) => String(line).trim()).filter(Boolean)
     : [];
-  return normalized.slice(0, 5);
+  return normalized;
 }
 
 function normalizeUsedTerms(rawTerms, collectedTerms, combinedText, index) {
@@ -594,10 +746,12 @@ function normalizeUsedTerms(rawTerms, collectedTerms, combinedText, index) {
 function normalizeTitle(title, usedTerms, collectedTerms, theme, index) {
   const normalized = String(title || "").replace(/\s+/g, "").trim();
   const includesCollectedTerm = collectedTerms.some((term) => normalized.includes(term));
+  const isTemplateTitle = TITLE_TEMPLATE_PATTERNS.some((pattern) => pattern.test(normalized));
 
   if (
     normalized &&
     !GENERIC_TITLES.has(normalized) &&
+    !isTemplateTitle &&
     (includesCollectedTerm || normalized.length >= 5)
   ) {
     return normalized;
@@ -624,37 +778,37 @@ function pickFallbackTerms(collectedTerms, index) {
 function buildFallbackTitle(usedTerms, theme, index) {
   if (usedTerms.length >= 2) {
     if (index === 0) {
-      return `${usedTerms[0]}之后`;
+      return `${usedTerms[0]}和${usedTerms[1]}`;
     }
     if (index === 1) {
-      return `${usedTerms[0]}与${usedTerms[1]}`;
+      return `${usedTerms[0]}放在这里`;
     }
-    return `${usedTerms[0]}留下的一页`;
+    return `${usedTerms[0]}还在`;
   }
 
-  return `${theme || "这一局"}的回身处`;
+  return `${theme || "这一局"}的结果`;
 }
 
 function buildFallbackPoem(usedTerms, theme, index) {
   const terms = usedTerms.length ? usedTerms : [theme || "这一局"];
   if (index === 0) {
     return [
-      `${terms[0]}先落下来，另一部分还停在原地。`,
-      `${terms[1] || terms[0]}把这局的节奏压得更慢。`,
-      "到这里，句子才刚开始成形。"
+      `${terms[0]}先出现。`,
+      `${terms[1] || terms[0]}留在后面。`,
+      "这一张先把两个词放在同一处。"
     ];
   }
   if (index === 1) {
     return [
-      `我把${terms[0]}和${terms[1] || terms[0]}并排放着。`,
-      `${terms[2] || terms[0]}从旁边靠近，像补上后半句。`,
-      "这一页因此有了转折。"
+      `${terms[0]}和${terms[1] || terms[0]}并排出现。`,
+      `${terms[2] || terms[0]}把它们连到这一局里。`,
+      "关系先保留下来，语气尽量收住。"
     ];
   }
   return [
-    `${terms[0]}停住以后，余下的声音才慢慢显出来。`,
-    `${terms[1] || terms[0]}没有走远，只是落在更深一点的地方。`,
-    "最后留下的，是能被带走的那一小段。"
+    `${terms[0]}先停下来。`,
+    `${terms[1] || terms[0]}还留在这里。`,
+    "这一局最后留下的是这两个词。"
   ];
 }
 
@@ -667,8 +821,7 @@ function chooseSelectedCardIndex(cards, collectedTerms) {
     const score =
       metrics.termWindowScore +
       metrics.conciseLineScore +
-      metrics.titleScore +
-      metrics.roleShapeScore -
+      metrics.titleScore -
       metrics.issuePenalty -
       metrics.lengthPenalty;
 
@@ -705,6 +858,22 @@ function evaluateCardIssues(card, collectedTerms) {
     issues.push("Avoid repeating the same line opening or sentence pattern.");
   }
 
+  if (metrics.templateTitle) {
+    issues.push("Avoid template-like titles such as 'X与Y' or 'X和Y'; make the title grow from the scene.");
+  }
+
+  if (metrics.lineCarryover) {
+    issues.push("Each line must stand on its own; do not split one unfinished sentence across lines.");
+  }
+
+  if (metrics.abstractActionPattern) {
+    issues.push("Make the action and relation more literal and readable; avoid forced image stacking or impossible motions.");
+  }
+
+  if (metrics.stockAtmosphereCount > 0) {
+    issues.push("Avoid stock atmospheric phrasing or empty scene collage.");
+  }
+
   return issues;
 }
 
@@ -712,7 +881,21 @@ function hasCriticalIssues(issues) {
   return issues.some(
     (issue) =>
       issue.includes("Use at least 2 exact collected terms") ||
-      issue.includes("Use only the strongest 2 or 3 collected terms")
+      issue.includes("Use only the strongest 2 or 3 collected terms") ||
+      issue.includes("Avoid template-like titles") ||
+      issue.includes("Each line must stand on its own") ||
+      issue.includes("Make the action and relation more literal")
+  );
+}
+
+function scoreCandidateCard(card, collectedTerms) {
+  const metrics = getCardMetrics(card, collectedTerms);
+  return (
+    metrics.termWindowScore +
+    metrics.conciseLineScore +
+    metrics.titleScore -
+    metrics.issuePenalty -
+    metrics.lengthPenalty
   );
 }
 
@@ -728,12 +911,22 @@ function getCardMetrics(card, collectedTerms) {
     : 0;
   const longLineCount = poem.filter((line) => String(line).trim().length > 24).length;
   const repeatedOpening = hasRepeatedOpenings(poem);
+  const templateTitle = hasTemplateTitle(title);
+  const lineCarryover = hasLineCarryover(poem);
+  const abstractActionPattern = hasAbstractActionPattern(poem);
+  const stockAtmosphereCount = countStockAtmospherePatterns(poem);
   const textLength = text.replace(/\s+/g, "").length;
   const termWindowScore = uniqueMatchedTerms.length >= 2 && uniqueMatchedTerms.length <= 3 ? 8 : -6;
   const conciseLineScore = averageLineLength >= 8 && averageLineLength <= 18 ? 3 : 0;
-  const titleScore = title.length >= 4 && title.length <= 10 ? 2 : 0;
-  const roleShapeScore = poem.length === 3 || poem.length === 4 ? 1 : 0;
-  const issuePenalty = blockedTokens.length * 5 + longLineCount * 2 + (repeatedOpening ? 2 : 0);
+  const titleScore = title.length >= 4 && title.length <= 10 && !templateTitle ? 2 : 0;
+  const issuePenalty =
+    blockedTokens.length * 5 +
+    longLineCount * 2 +
+    (repeatedOpening ? 2 : 0) +
+    (templateTitle ? 5 : 0) +
+    (lineCarryover ? 4 : 0) +
+    (abstractActionPattern ? 4 : 0) +
+    stockAtmosphereCount * 4;
   const lengthPenalty = Math.max(0, textLength - 70) * 0.12;
 
   return {
@@ -741,10 +934,13 @@ function getCardMetrics(card, collectedTerms) {
     blockedTokens,
     longLineCount,
     repeatedOpening,
+    templateTitle,
+    lineCarryover,
+    abstractActionPattern,
+    stockAtmosphereCount,
     termWindowScore,
     conciseLineScore,
     titleScore,
-    roleShapeScore,
     issuePenalty,
     lengthPenalty
   };
@@ -757,6 +953,68 @@ function hasRepeatedOpenings(poem) {
     .map((line) => line.slice(0, Math.min(3, line.length)));
 
   return new Set(openings).size !== openings.length;
+}
+
+function hasTemplateTitle(title) {
+  const normalized = String(title || "").trim();
+  return TITLE_TEMPLATE_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+function hasLineCarryover(poem) {
+  const continuationStarters = ["并", "并且", "而", "而且", "却", "还", "又", "也", "在", "从", "向", "把", "将", "像"];
+  const incompleteEndings = ["的", "把", "将", "和", "与", "及", "并", "向", "从", "像"];
+
+  for (let index = 0; index < poem.length; index += 1) {
+    const currentLine = String(poem[index] || "").trim();
+    if (!currentLine) {
+      continue;
+    }
+
+    if (incompleteEndings.some((ending) => currentLine.endsWith(ending))) {
+      return true;
+    }
+
+    if (index === 0) {
+      continue;
+    }
+
+    const previousLine = String(poem[index - 1] || "").trim();
+    const previousHasTerminalPunctuation = /[。！？；]$/.test(previousLine);
+    if (!previousHasTerminalPunctuation && continuationStarters.some((starter) => currentLine.startsWith(starter))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function hasAbstractActionPattern(poem) {
+  const suspiciousPatterns = [
+    /我把.{0,8}的.{0,8}$/,
+    /并排在/,
+    /在远处折起/,
+    /像补上后半句/,
+    /光晕里$/,
+    /把.*放在.*光/,
+    /把.*放进.*影/
+  ];
+
+  return poem.some((line) => suspiciousPatterns.some((pattern) => pattern.test(String(line).trim())));
+}
+
+function countStockAtmospherePatterns(poem) {
+  const stockPatterns = [
+    /被路灯拉长/,
+    /水汽沾湿袖口/,
+    /在.{0,4}探出$/,
+    /^春夜的.+/,
+    /^.+还留在这里。?$/
+  ];
+
+  return poem.reduce((count, line) => {
+    const normalizedLine = String(line).trim();
+    return count + (stockPatterns.some((pattern) => pattern.test(normalizedLine)) ? 1 : 0);
+  }, 0);
 }
 
 function rotateItems(items, offset) {
@@ -774,7 +1032,9 @@ function buildFallbackCard(index, collectedTerms, theme) {
     title: buildFallbackTitle(usedTerms, theme, index),
     poem: buildFallbackPoem(usedTerms, theme, index),
     used_terms: usedTerms,
-    tone: theme || "quiet"
+    tone: theme || "quiet",
+    generation_origin: "fallback",
+    generation_issues: ["Fallback card used after repeated low-quality generations."]
   };
 }
 

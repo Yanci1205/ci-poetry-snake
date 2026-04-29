@@ -1,4 +1,4 @@
-const THEMES = {
+const BUILTIN_THEMES = {
   spring_night: {
     label: "春夜",
     lexicon: [
@@ -36,11 +36,85 @@ const THEMES = {
   }
 };
 
-const LOADING_LINES = [
+const STORAGE_KEYS = {
+  savedLexicons: "ci.savedLexicons"
+};
+
+const GENERATION_LINES = [
   "正在整理你这一局捡到的词",
   "这些词正在慢慢变成句子",
   "给它一点时间，夜色还在落下"
 ];
+const GENERATION_FALL_CHAR_DELAY_MS = 120;
+const GENERATION_FALL_ANIMATION_MS = 950;
+const GENERATION_STEP_ONE_MS = 420;
+const GENERATION_STEP_TWO_MIN_MS = 900;
+const GENERATION_STEP_TWO_EXIT_BUFFER_MS = 180;
+const GENERATION_STEP_THREE_HOLD_MS = 680;
+const GENERATION_STEP_GAP_MS = 120;
+
+const INTRO_PREVIEW_LIBRARY = {
+  spring_night: [
+    {
+      title: "灯影刚好落下",
+      poem: ["晚樱过后，风才进门。", "春灯贴着桌沿亮了一阵，", "纸页因此安静下来。"],
+      terms: ["晚樱", "微风", "春灯"]
+    },
+    {
+      title: "檐下这一页",
+      poem: ["夜露落得很轻，", "石阶和柳影各退半步，", "只把一小块余温留给窗纸。"],
+      terms: ["夜露", "石阶", "窗纸"]
+    }
+  ],
+  sea_breeze: [
+    {
+      title: "风从岸线回来",
+      poem: ["海风先经过空桥，", "再把一点盐意带到手边，", "长堤因此显得更慢。"],
+      terms: ["海风", "空桥", "长堤"]
+    },
+    {
+      title: "白帆之后",
+      poem: ["余晖退到港湾里面，", "船铃轻轻响了一下，", "整片水面就低了下来。"],
+      terms: ["余晖", "港湾", "船铃"]
+    }
+  ],
+  rainy_city: [
+    {
+      title: "站台先空了一会",
+      poem: ["雨线贴着玻璃往下走，", "站台把回声留住，", "晚归的人因此没有说话。"],
+      terms: ["雨线", "站台", "回声"]
+    },
+    {
+      title: "高架下面",
+      poem: ["霓虹隔着积水亮着，", "车窗一闪，巷口又暗了回去，", "像有人把这座城轻轻按住。"],
+      terms: ["霓虹", "积水", "车窗"]
+    }
+  ],
+  mountain_mist: [
+    {
+      title: "雾还没有散",
+      poem: ["山雾停在松针之间，", "溪声把石路洗得更冷，", "远岭只露出一点轮廓。"],
+      terms: ["山雾", "松针", "远岭"]
+    },
+    {
+      title: "空林里的白",
+      poem: ["薄晨进来得很慢，", "木门没有响，", "只有潮气把整页纸托亮了一点。"],
+      terms: ["薄晨", "木门", "潮气"]
+    }
+  ],
+  dreamscape: [
+    {
+      title: "门缝留着光",
+      poem: ["回廊很长，脚步却没有声音。", "旧梦停在门缝边上，", "只把一线光留到最后。"],
+      terms: ["回廊", "旧梦", "门缝"]
+    },
+    {
+      title: "长镜里面",
+      poem: ["影子比人先转身，", "白梯向上，光斑向下，", "静室因此更像梦里。"],
+      terms: ["长镜", "白梯", "光斑"]
+    }
+  ]
+};
 
 const LOCAL_CARD_PATTERNS = {
   spring_night: {
@@ -167,7 +241,12 @@ const LOCAL_CARD_PATTERNS = {
 
 const appState = {
   themeKey: "spring_night",
-  customTerms: [],
+  draftTerms: [],
+  roundCustomTerms: [],
+  savedThemes: [],
+  introPreviewCards: [],
+  introPreviewSelectedIndex: 0,
+  introPreviewHoverIndex: null,
   screen: "start",
   snake: [],
   direction: { x: 1, y: 0 },
@@ -180,6 +259,7 @@ const appState = {
   hinted6: false,
   hinted10: false,
   paused: false,
+  generating: false,
   results: [],
   lastReveal: "",
   selectedResultIndex: 0,
@@ -193,12 +273,14 @@ const nodes = {
   screens: {
     start: document.getElementById("start-screen"),
     game: document.getElementById("game-screen"),
-    loading: document.getElementById("loading-screen"),
     result: document.getElementById("result-screen")
   },
+  introPreviewStage: document.getElementById("intro-preview-stage"),
   themeSelect: document.getElementById("theme-select"),
   customInput: document.getElementById("custom-input"),
   addTermBtn: document.getElementById("add-term-btn"),
+  saveLexiconBtn: document.getElementById("save-lexicon-btn"),
+  lexiconStatus: document.getElementById("lexicon-status"),
   customTermList: document.getElementById("custom-term-list"),
   startBtn: document.getElementById("start-btn"),
   themeName: document.getElementById("theme-name"),
@@ -213,8 +295,8 @@ const nodes = {
   collectedTerms: document.getElementById("collected-terms"),
   revealLine: document.getElementById("reveal-line"),
   endRunBtn: document.getElementById("end-run-btn"),
-  loadingLine: document.getElementById("loading-line"),
-  loadingSubline: document.getElementById("loading-subline"),
+  generationOverlay: document.getElementById("generation-overlay"),
+  generationLine: document.getElementById("generation-line"),
   resultCards: document.getElementById("result-cards"),
   resultRail: document.getElementById("result-rail"),
   resultSource: document.getElementById("result-source"),
@@ -223,9 +305,135 @@ const nodes = {
 
 const ctx = nodes.canvas.getContext("2d");
 
+function loadSavedThemes() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.savedLexicons);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .filter((item) => item && typeof item.id === "string" && typeof item.label === "string")
+      .map((item) => ({
+        id: item.id,
+        label: item.label,
+        lexicon: Array.isArray(item.lexicon) ? item.lexicon.filter(Boolean) : []
+      }))
+      .filter((item) => item.lexicon.length);
+  } catch {
+    return [];
+  }
+}
+
+function saveSavedThemes() {
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.savedLexicons, JSON.stringify(appState.savedThemes));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getThemeMap() {
+  const savedThemeEntries = appState.savedThemes.map((theme) => [theme.id, theme]);
+  return Object.fromEntries([...Object.entries(BUILTIN_THEMES), ...savedThemeEntries]);
+}
+
+function getThemeByKey(key = appState.themeKey) {
+  return getThemeMap()[key] || BUILTIN_THEMES.spring_night;
+}
+
+function seedIntroPreviewCards() {
+  const cards = shuffleArray(
+    Object.entries(INTRO_PREVIEW_LIBRARY).flatMap(([themeKey, entries]) =>
+      entries.map((entry, entryIndex) => buildIntroPreviewCard(themeKey, entry, entryIndex))
+    )
+  ).slice(0, 7);
+
+  appState.introPreviewCards = cards;
+  appState.introPreviewSelectedIndex = cards.length > 1 ? 1 : 0;
+  appState.introPreviewHoverIndex = null;
+}
+
+function buildIntroPreviewCard(themeKey, entry, entryIndex) {
+  const theme = BUILTIN_THEMES[themeKey] || BUILTIN_THEMES.spring_night;
+
+  return {
+    id: `intro-${themeKey}-${entryIndex}`,
+    themeKey,
+    themeLabel: theme.label,
+    title: entry.title,
+    poem: entry.poem,
+    terms: entry.terms
+  };
+}
+
+function shuffleArray(items) {
+  const next = [...items];
+
+  for (let index = next.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [next[index], next[swapIndex]] = [next[swapIndex], next[index]];
+  }
+
+  return next;
+}
+
+function renderIntroPreviewCards() {
+  if (!nodes.introPreviewStage) {
+    return;
+  }
+
+  nodes.introPreviewStage.innerHTML = "";
+  const activeIndex =
+    appState.introPreviewHoverIndex === null
+      ? appState.introPreviewSelectedIndex
+      : appState.introPreviewHoverIndex;
+
+  appState.introPreviewCards.forEach((card, index) => {
+    const isActive = index === activeIndex;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `intro-preview-card${isActive ? " intro-preview-card-active" : ""}`;
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", String(isActive));
+    button.setAttribute("aria-label", `查看示例卡 ${index + 1}：${card.title}`);
+    button.innerHTML = `
+      <div class="intro-preview-card-top">
+        <span class="intro-preview-card-index">${String(index + 1).padStart(2, "0")}</span>
+        <span class="intro-preview-card-theme">${card.themeLabel}</span>
+      </div>
+      <h3 class="intro-preview-card-title">${card.title}</h3>
+      <div class="intro-preview-card-poem">${card.poem.map((line) => `<p>${line}</p>`).join("")}</div>
+      <div class="intro-preview-card-terms">${card.terms.join(" / ")}</div>
+    `;
+    button.addEventListener("mouseenter", () => {
+      appState.introPreviewHoverIndex = index;
+      renderIntroPreviewCards();
+    });
+    button.addEventListener("mouseleave", () => {
+      appState.introPreviewHoverIndex = null;
+      renderIntroPreviewCards();
+    });
+    button.addEventListener("focus", () => {
+      appState.introPreviewHoverIndex = index;
+      renderIntroPreviewCards();
+    });
+    button.addEventListener("blur", () => {
+      appState.introPreviewHoverIndex = null;
+      renderIntroPreviewCards();
+    });
+    nodes.introPreviewStage.appendChild(button);
+  });
+}
+
 function init() {
+  appState.savedThemes = loadSavedThemes();
+  seedIntroPreviewCards();
   renderThemeOptions();
   bindEvents();
+  renderIntroPreviewCards();
   renderCustomTerms();
   renderCollectedTerms();
   renderRevealLine();
@@ -233,9 +441,13 @@ function init() {
 }
 
 function renderThemeOptions() {
-  nodes.themeSelect.innerHTML = Object.entries(THEMES)
-    .map(([key, theme]) => `<option value="${key}">${theme.label}</option>`)
+  nodes.themeSelect.innerHTML = Object.entries(getThemeMap())
+    .map(([key, theme]) => {
+      const suffix = key.startsWith("saved:") ? " · 本地词库" : "";
+      return `<option value="${key}">${theme.label}${suffix}</option>`;
+    })
     .join("");
+  nodes.themeSelect.value = appState.themeKey;
 }
 
 function bindEvents() {
@@ -244,6 +456,7 @@ function bindEvents() {
   });
 
   nodes.addTermBtn.addEventListener("click", addCustomTerm);
+  nodes.saveLexiconBtn.addEventListener("click", saveDraftAsLexicon);
   nodes.customInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -262,34 +475,89 @@ function bindEvents() {
 
 function addCustomTerm() {
   const value = nodes.customInput.value.trim();
-  if (!value || value.length > 4 || appState.customTerms.includes(value)) {
+  if (!value || value.length > 4 || appState.draftTerms.includes(value)) {
     nodes.customInput.value = "";
     return;
   }
 
-  if (appState.customTerms.length >= 20) {
+  if (appState.draftTerms.length >= 20) {
     nodes.customInput.value = "";
     return;
   }
 
-  appState.customTerms.push(value);
+  appState.draftTerms.push(value);
   nodes.customInput.value = "";
+  nodes.lexiconStatus.textContent = "";
   renderCustomTerms();
 }
 
 function renderCustomTerms() {
   nodes.customTermList.innerHTML = "";
 
-  appState.customTerms.forEach((term) => {
+  appState.draftTerms.forEach((term) => {
     const token = document.createElement("span");
     token.className = "token";
     token.innerHTML = `<span>${term}</span><button type="button" aria-label="删除 ${term}">×</button>`;
     token.querySelector("button").addEventListener("click", () => {
-      appState.customTerms = appState.customTerms.filter((item) => item !== term);
+      appState.draftTerms = appState.draftTerms.filter((item) => item !== term);
       renderCustomTerms();
     });
     nodes.customTermList.appendChild(token);
   });
+
+  nodes.saveLexiconBtn.classList.toggle("hidden", appState.draftTerms.length <= 10);
+}
+
+function saveDraftAsLexicon() {
+  const lexicon = [...new Set(appState.draftTerms.map((term) => term.trim()).filter(Boolean))];
+  if (!lexicon.length) {
+    nodes.lexiconStatus.textContent = "先写下至少一个词，再把它们设为词库。";
+    return;
+  }
+
+  const label = window.prompt("给这个新词库起个名字", `${lexicon[0]}的词库`);
+  if (!label) {
+    return;
+  }
+
+  const trimmedLabel = label.trim();
+  if (!trimmedLabel) {
+    nodes.lexiconStatus.textContent = "词库名称不能为空。";
+    return;
+  }
+
+  const existingIndex = appState.savedThemes.findIndex((theme) => theme.label === trimmedLabel);
+  if (
+    existingIndex !== -1 &&
+    !window.confirm(`已经有一个叫“${trimmedLabel}”的本地词库。要用现在这批词替换它吗？`)
+  ) {
+    return;
+  }
+
+  const nextTheme = {
+    id: existingIndex === -1 ? `saved:${Date.now()}` : appState.savedThemes[existingIndex].id,
+    label: trimmedLabel,
+    lexicon
+  };
+
+  if (existingIndex === -1) {
+    appState.savedThemes = [...appState.savedThemes, nextTheme];
+  } else {
+    appState.savedThemes = appState.savedThemes.map((theme, index) =>
+      index === existingIndex ? nextTheme : theme
+    );
+  }
+
+  if (!saveSavedThemes()) {
+    nodes.lexiconStatus.textContent = "当前浏览器无法写入本地词库。";
+    return;
+  }
+
+  appState.themeKey = nextTheme.id;
+  appState.draftTerms = [];
+  nodes.lexiconStatus.textContent = `已保存为本地词库“${trimmedLabel}”。只会保存在当前浏览器。`;
+  renderThemeOptions();
+  renderCustomTerms();
 }
 
 function setScreen(name) {
@@ -301,11 +569,13 @@ function setScreen(name) {
 
 function startGame() {
   appState.themeKey = nodes.themeSelect.value;
+  appState.roundCustomTerms = [...appState.draftTerms];
   appState.collectedTerms = [];
   appState.duration = 0;
   appState.hinted6 = false;
   appState.hinted10 = false;
   appState.paused = false;
+  appState.generating = false;
   appState.lastReveal = "";
   appState.selectedResultIndex = 0;
   appState.resultSource = "";
@@ -318,11 +588,13 @@ function startGame() {
   ];
   appState.foods = spawnFoods(3);
 
-  nodes.themeName.textContent = THEMES[appState.themeKey].label;
+  nodes.themeName.textContent = getThemeByKey().label;
+  nodes.lexiconStatus.textContent = "";
   updateStats();
   renderCollectedTerms();
   renderRevealLine();
   hideHint();
+  hideGenerationOverlay();
   setScreen("game");
 
   clearInterval(appState.gameInterval);
@@ -340,7 +612,7 @@ function startGame() {
 }
 
 function getTermPool() {
-  return [...THEMES[appState.themeKey].lexicon, ...appState.customTerms];
+  return [...getThemeByKey().lexicon, ...appState.roundCustomTerms];
 }
 
 function spawnFoods(count) {
@@ -430,6 +702,15 @@ function maybeShowHint() {
 
   if (count >= 10 && !appState.hinted10) {
     appState.hinted10 = true;
+    appState.foods = [];
+    drawGame();
+    showHint("已到上限", "这一局已经收集到 10 个词。现在可以生成，或直接结束本局。");
+    nodes.hintContinue.classList.add("hidden");
+    return;
+  }
+
+  if (count >= 10 && !appState.hinted10) {
+    appState.hinted10 = true;
     showHint("已经足够了", "这局已经有了足够多的词。你可以继续，也可以现在就去生成。");
     return;
   }
@@ -444,16 +725,18 @@ function showHint(title, text) {
   appState.paused = true;
   nodes.hintTitle.textContent = title;
   nodes.hintText.textContent = text;
+  nodes.hintContinue.classList.remove("hidden");
   nodes.hintCard.classList.remove("hidden");
 }
 
 function hideHint() {
   appState.paused = false;
+  nodes.hintContinue.classList.remove("hidden");
   nodes.hintCard.classList.add("hidden");
 }
 
 function handleDirectionChange(event) {
-  if (appState.screen !== "game") {
+  if (appState.screen !== "game" || appState.generating) {
     return;
   }
 
@@ -479,6 +762,14 @@ function handleDirectionChange(event) {
 
 function renderRevealLine() {
   if (!appState.lastReveal) {
+    nodes.revealLine.textContent = "下一个圆里，会藏着什么。";
+    return;
+  }
+
+  nodes.revealLine.textContent = `刚刚收集：${appState.lastReveal}`;
+  return;
+
+  if (!appState.lastReveal) {
     nodes.revealLine.textContent = "下一次会揭晓什么，还不知道。";
     return;
   }
@@ -486,7 +777,84 @@ function renderRevealLine() {
   nodes.revealLine.textContent = `刚刚揭晓：${appState.lastReveal}`;
 }
 
+function wait(ms) {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+function showGenerationOverlay() {
+  resetGenerationSequence();
+  nodes.generationOverlay.classList.remove("hidden");
+  nodes.generationOverlay.setAttribute("aria-hidden", "false");
+}
+
+function hideGenerationOverlay() {
+  nodes.generationOverlay.classList.add("hidden");
+  nodes.generationOverlay.setAttribute("aria-hidden", "true");
+  resetGenerationSequence();
+}
+
+function renderGenerationLine(text, falling = false) {
+  nodes.generationLine.innerHTML = "";
+  let charIndex = 0;
+
+  [text].forEach((rowText) => {
+    const row = document.createElement("span");
+    row.className = "generation-line-row";
+
+    [...rowText].forEach((char) => {
+      const span = document.createElement("span");
+      span.className = "generation-line-char";
+      span.textContent = char;
+      span.style.setProperty("--char-delay", `${charIndex * 0.12}s`);
+      row.appendChild(span);
+      charIndex += 1;
+    });
+
+    nodes.generationLine.appendChild(row);
+  });
+
+  nodes.generationLine.classList.toggle("generation-step-falling", falling);
+}
+
+function resetGenerationSequence() {
+  nodes.generationLine.classList.remove("generation-step-visible", "generation-step-falling");
+  nodes.generationLine.innerHTML = "";
+}
+
+async function playGenerationSequence(generationTask) {
+  showGenerationOverlay();
+  renderGenerationLine(GENERATION_LINES[0]);
+  nodes.generationLine.classList.add("generation-step-visible");
+  await wait(GENERATION_STEP_ONE_MS);
+  nodes.generationLine.classList.remove("generation-step-visible");
+  await wait(GENERATION_STEP_GAP_MS);
+  renderGenerationLine(GENERATION_LINES[1]);
+  nodes.generationLine.classList.add("generation-step-visible");
+
+  const secondLineMinimumWait = wait(GENERATION_STEP_TWO_MIN_MS);
+  const result = await generationTask;
+  await secondLineMinimumWait;
+  await wait(GENERATION_STEP_TWO_EXIT_BUFFER_MS);
+  nodes.generationLine.classList.remove("generation-step-visible");
+  await wait(GENERATION_STEP_GAP_MS);
+  renderGenerationLine(GENERATION_LINES[2], false);
+  nodes.generationLine.classList.add("generation-step-visible");
+  await wait(GENERATION_STEP_THREE_HOLD_MS);
+  nodes.generationLine.classList.add("generation-step-falling");
+  await wait(
+    (GENERATION_LINES[2].length - 1) * GENERATION_FALL_CHAR_DELAY_MS +
+      GENERATION_FALL_ANIMATION_MS
+  );
+  return result;
+}
+
 function endRun(reason) {
+  if (appState.generating) {
+    return;
+  }
+
   clearInterval(appState.gameInterval);
   clearInterval(appState.timeInterval);
   hideHint();
@@ -496,34 +864,24 @@ function endRun(reason) {
     return;
   }
 
-  setScreen("loading");
-  nodes.loadingSubline.textContent =
-    reason === "death"
-      ? "这一局在这里停下来了。"
-      : "你决定在这里收手。";
-
-  let lineIndex = 0;
-  nodes.loadingLine.textContent = LOADING_LINES[0];
-  const loadingTicker = setInterval(() => {
-    lineIndex = (lineIndex + 1) % LOADING_LINES.length;
-    nodes.loadingLine.textContent = LOADING_LINES[lineIndex];
-  }, 700);
-
-  setTimeout(() => {
-    clearInterval(loadingTicker);
-    generatePoems()
-      .then(({ cards, selectedIndex, source }) => {
+  appState.generating = true;
+  const generationTask = generatePoems();
+  playGenerationSequence(generationTask)
+    .then(({ cards, selectedIndex, source }) => {
         appState.results = cards;
         appState.selectedResultIndex = selectedIndex;
         appState.resultSource = source;
+        appState.generating = false;
+        hideGenerationOverlay();
         renderResults();
         setScreen("result");
-      })
-      .catch((error) => {
-        nodes.loadingLine.textContent = "生成失败";
-        nodes.loadingSubline.textContent = error.message || "请检查 API key、网络或后端日志。";
-      });
-  }, 1800);
+    })
+    .catch((error) => {
+      appState.generating = false;
+      resetGenerationSequence();
+      nodes.generationLine.textContent = error.message || "生成失败";
+      nodes.generationLine.classList.add("generation-step-visible");
+    });
 }
 
 async function generatePoems() {
@@ -534,10 +892,17 @@ async function generatePoems() {
     };
   }
 
-  return {
-    ...(await generatePoemsFromApi()),
-    source: "ai"
-  };
+  try {
+    return {
+      ...(await generatePoemsFromApi()),
+      source: "ai"
+    };
+  } catch {
+    return {
+      ...generatePoemsLocally(),
+      source: "local"
+    };
+  }
 }
 
 function shouldUseApiGeneration() {
@@ -551,9 +916,9 @@ async function generatePoemsFromApi() {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      theme: THEMES[appState.themeKey].label,
+      theme: getThemeByKey().label,
       collectedTerms: appState.collectedTerms,
-      customTerms: appState.customTerms,
+      customTerms: appState.roundCustomTerms,
       duration: appState.duration
     })
   });
@@ -568,12 +933,15 @@ async function generatePoemsFromApi() {
     poem: card.poem,
     terms: card.used_terms || [],
     tone: card.tone || "",
+    origin: card.generation_origin || "ai",
+    issues: Array.isArray(card.generation_issues) ? card.generation_issues : [],
     date: new Date().toLocaleDateString("zh-CN")
   }));
 
   return {
     cards,
-    selectedIndex: Number.isInteger(json.selected_index) ? json.selected_index : 0
+    selectedIndex: Number.isInteger(json.selected_index) ? json.selected_index : 0,
+    source: json.source || "ai"
   };
 }
 
@@ -591,7 +959,7 @@ function createLocalGenerationContext() {
   const uniqueTerms = [...new Set(appState.collectedTerms.map((term) => term.trim()).filter(Boolean))];
   const repeatedTerms = findRepeatedTerms(appState.collectedTerms);
   const pattern = LOCAL_CARD_PATTERNS[appState.themeKey] || LOCAL_CARD_PATTERNS.spring_night;
-  const theme = THEMES[appState.themeKey];
+  const theme = getThemeByKey();
   const seed = computeSeed([
     appState.themeKey,
     appState.duration,
@@ -826,7 +1194,7 @@ function renderResults() {
 
   nodes.resultCards.innerHTML = "";
   nodes.resultRail.innerHTML = "";
-  nodes.resultSource.textContent = appState.resultSource === "ai" ? "AI 生成" : "本地生成";
+  nodes.resultSource.textContent = getResultSourceLabel(appState.resultSource, currentCard.origin);
 
   const lines = currentCard.poem.map((line) => `<p>${line}</p>`).join("");
   const terms = currentCard.terms.map((term) => `<span>${term}</span>`).join("");
@@ -836,7 +1204,7 @@ function renderResults() {
   article.innerHTML = `
     <div>
       <div class="card-brand">
-        <span class="meta-label">${THEMES[appState.themeKey].label}</span>
+        <span class="meta-label">${getThemeByKey().label}</span>
       </div>
       <h3 class="card-title">${currentCard.title}</h3>
       <div class="poem-lines">${lines}</div>
@@ -872,6 +1240,18 @@ function renderResults() {
   });
 }
 
+function getResultSourceLabel(resultSource, cardOrigin) {
+  if (resultSource === "local") {
+    return "本地生成";
+  }
+
+  if (cardOrigin === "fallback") {
+    return "AI 降级结果";
+  }
+
+  return "AI 生成";
+}
+
 async function copyCard(card) {
   const text = [
     "词",
@@ -902,7 +1282,7 @@ function exportCard(card) {
 
   exportCtx.fillStyle = "#111111";
   exportCtx.font = '26px "Helvetica Neue", Arial, sans-serif';
-  exportCtx.fillText(`主题：${THEMES[appState.themeKey].label}`, 110, 155);
+  exportCtx.fillText(`主题：${getThemeByKey().label}`, 110, 155);
 
   exportCtx.font = '56px "Helvetica Neue", Arial, sans-serif';
   exportCtx.fillText(card.title, 110, 245);
@@ -940,19 +1320,32 @@ function updateStats() {
   nodes.durationValue.textContent = `${appState.duration}s`;
 }
 
+function drawBoardGrid(strokeStyle) {
+  ctx.save();
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let index = 0; index <= GRID_SIZE; index += 1) {
+    const offset = index * CELL_SIZE + 0.5;
+    ctx.moveTo(offset, 0);
+    ctx.lineTo(offset, nodes.canvas.height);
+    ctx.moveTo(0, offset);
+    ctx.lineTo(nodes.canvas.width, offset);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawIdleCanvas() {
   ctx.clearRect(0, 0, nodes.canvas.width, nodes.canvas.height);
   ctx.fillStyle = "#f7f7f5";
   ctx.fillRect(0, 0, nodes.canvas.width, nodes.canvas.height);
-  ctx.strokeStyle = "#dfdfda";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < GRID_SIZE; x += 2) {
-    for (let y = 0; y < GRID_SIZE; y += 2) {
-      ctx.strokeRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-    }
-  }
+  drawBoardGrid("#e4e4de");
   ctx.fillStyle = "#6f6f69";
   ctx.font = '16px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText("任意词都可以组成诗句", 152, 224);
+  ctx.fillText("10 个词为上限", 184, 250);
+  return;
   ctx.fillText("场上有 3 个隐藏词项", 148, 224);
   ctx.fillText("吃到之后才会揭晓", 172, 250);
 }
@@ -961,13 +1354,7 @@ function drawGame() {
   ctx.clearRect(0, 0, nodes.canvas.width, nodes.canvas.height);
   ctx.fillStyle = "#f7f7f5";
   ctx.fillRect(0, 0, nodes.canvas.width, nodes.canvas.height);
-
-  for (let x = 0; x < GRID_SIZE; x += 2) {
-    for (let y = 0; y < GRID_SIZE; y += 2) {
-      ctx.strokeStyle = "#e3e3de";
-      ctx.strokeRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-    }
-  }
+  drawBoardGrid("#e8e8e2");
 
   appState.snake.forEach((segment, index) => {
     ctx.fillStyle = index === 0 ? "#111111" : "#70706b";
@@ -1002,15 +1389,24 @@ function drawGame() {
 function resetToStart() {
   clearInterval(appState.gameInterval);
   clearInterval(appState.timeInterval);
+  appState.draftTerms = [];
+  appState.roundCustomTerms = [];
   appState.collectedTerms = [];
   appState.foods = [];
   appState.results = [];
   appState.duration = 0;
+  appState.generating = false;
   appState.lastReveal = "";
   appState.selectedResultIndex = 0;
   appState.resultSource = "";
+  seedIntroPreviewCards();
+  nodes.lexiconStatus.textContent = "";
+  renderThemeOptions();
+  renderIntroPreviewCards();
+  renderCustomTerms();
   renderCollectedTerms();
   renderRevealLine();
+  hideGenerationOverlay();
   drawIdleCanvas();
   setScreen("start");
 }

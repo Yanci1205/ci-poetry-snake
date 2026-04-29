@@ -23,10 +23,25 @@
               <span class="intro-rule"></span>
             </div>
 
-            <div class="intro-frame">
-              <div class="intro-left">
+            <div class="intro-flow">
+              <div class="intro-hero">
+                <div class="preview-gallery">
+                  <div class="preview-gallery-copy">
+                    <span class="meta-label">Preview pages</span>
+                    <p class="preview-gallery-note">词与词之间，最后会长出什么。</p>
+                  </div>
+                  <div
+                    id="intro-preview-stage"
+                    class="intro-preview-stage"
+                    role="listbox"
+                    aria-label="示例诗句卡"
+                  ></div>
+                </div>
+              </div>
+
+              <div class="intro-form-section">
                 <div class="panel-copy">
-                  <p class="kicker">一局很轻，结果要留下来。</p>
+                  <p class="kicker">从词开始，随机生成新的一页。</p>
                   <h1 class="intro-title">词会先被你捡到，然后才变成句子。</h1>
                 </div>
 
@@ -50,6 +65,17 @@
                       </button>
                     </div>
                     <div id="custom-term-list" class="token-row" aria-live="polite"></div>
+                    <div class="custom-actions">
+                      <p class="inline-note">仅在当局生效</p>
+                      <button
+                        id="save-lexicon-btn"
+                        class="button button-secondary hidden"
+                        type="button"
+                      >
+                        设为新词库
+                      </button>
+                    </div>
+                    <p id="lexicon-status" class="inline-note" aria-live="polite"></p>
                   </div>
 
                   <div class="cta-row">
@@ -57,23 +83,6 @@
                       开始收集
                     </button>
                   </div>
-                </div>
-              </div>
-
-              <div class="intro-right">
-                <div class="preview-stack">
-                  <article class="preview-card preview-card-back"></article>
-                  <article class="preview-card preview-card-mid"></article>
-                  <article class="preview-card preview-card-front">
-                    <div class="preview-card-head">
-                      <span class="meta-label">Selected page</span>
-                      <strong>词</strong>
-                    </div>
-                    <h3>夜里留下来的那一页</h3>
-                    <p>海风先亮了一下，随后是回声。</p>
-                    <p>我把晚灯和站台并排放着。</p>
-                    <p>它们替这一局说完后半句。</p>
-                  </article>
                 </div>
               </div>
             </div>
@@ -103,7 +112,7 @@
               <div class="canvas-wrap">
                 <canvas id="game-canvas" width="480" height="480"></canvas>
                 <div class="board-note">
-                  场上有 <strong>3</strong> 个隐藏词项。吃到之后才会揭晓。
+                  任意词都可以组成诗句，<strong>10</strong> 个词为上限。
                 </div>
                 <div id="hint-card" class="hint-card hidden">
                   <p id="hint-title" class="hint-title"></p>
@@ -123,24 +132,25 @@
                 <div class="term-panel-head">
                   <div>
                     <p class="meta-label">本局词栏</p>
-                    <h3>已揭晓的词</h3>
+                    <h3>已收集的词</h3>
                   </div>
                   <button id="end-run-btn" class="button button-secondary" type="button">
                     结束本局
                   </button>
                 </div>
-                <div id="reveal-line" class="reveal-line">下一次会揭晓什么，还不知道。</div>
+                <div id="reveal-line" class="reveal-line">下一个圆里，会藏着什么。</div>
                 <div id="collected-terms" class="token-column"></div>
               </aside>
             </div>
-          </div>
-        </section>
 
-        <section id="loading-screen" class="screen">
-          <div class="panel loading-panel">
-            <p class="kicker">生成中</p>
-            <h2 id="loading-line">正在整理你这一局捡到的词</h2>
-            <p id="loading-subline" class="body-copy"></p>
+            <div id="generation-overlay" class="generation-overlay hidden" aria-hidden="true">
+              <div class="generation-panel">
+                <p class="kicker">生成中</p>
+                <div class="generation-sequence" aria-live="polite">
+                  <h2 id="generation-line" class="generation-line generation-step"></h2>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -149,7 +159,7 @@
             <div class="result-head">
               <div>
                 <p class="meta-label">Result</p>
-                <h2>这局被选中的一页</h2>
+                <h2>从这些词里，留下一页</h2>
                 <p id="result-source" class="meta-label"></p>
               </div>
               <button id="restart-btn" class="button button-secondary" type="button">

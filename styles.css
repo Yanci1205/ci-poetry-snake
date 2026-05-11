@@ -643,16 +643,19 @@ canvas {
 }
 
 .generation-sequence {
+  position: relative;
   display: grid;
   gap: 12px;
   justify-items: center;
+  width: 100%;
+  min-height: clamp(36px, 5vw, 72px);
 }
 
 .generation-step {
   margin: 0;
   opacity: 0;
-  transform: translateY(10px);
-  transition: opacity 260ms ease, transform 260ms ease;
+  transform: translateY(6px);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .generation-step-visible {
@@ -661,6 +664,7 @@ canvas {
 }
 
 .generation-line {
+  grid-area: 1 / 1;
   display: grid;
   justify-items: center;
   gap: 0;
@@ -689,7 +693,7 @@ canvas {
 }
 
 .generation-step-falling span {
-  animation: ink-fall-once 0.95s ease-out both;
+  animation: ink-fall-once 0.42s ease-out both;
   animation-delay: var(--char-delay);
 }
 
@@ -847,16 +851,22 @@ canvas {
     filter: blur(0);
   }
 
-  38% {
+  28% {
     opacity: 0.86;
     transform: translateY(0);
     filter: blur(0);
   }
 
+  72% {
+    opacity: 0.24;
+    transform: translateY(18px);
+    filter: blur(1.4px);
+  }
+
   100% {
-    opacity: 0.12;
-    transform: translateY(26px);
-    filter: blur(6px);
+    opacity: 0;
+    transform: translateY(24px);
+    filter: blur(0);
   }
 }
 

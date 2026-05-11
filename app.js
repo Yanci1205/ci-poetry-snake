@@ -45,13 +45,17 @@ const GENERATION_LINES = [
   "这些词正在慢慢变成句子",
   "给它一点时间，夜色还在落下"
 ];
-const GENERATION_FALL_CHAR_DELAY_MS = 120;
-const GENERATION_FALL_ANIMATION_MS = 950;
-const GENERATION_STEP_ONE_MS = 420;
-const GENERATION_STEP_TWO_MIN_MS = 900;
-const GENERATION_STEP_TWO_EXIT_BUFFER_MS = 180;
-const GENERATION_STEP_THREE_HOLD_MS = 680;
-const GENERATION_STEP_GAP_MS = 120;
+const GENERATION_TIMING = {
+  firstLineHoldMs: 880,
+  betweenLinesGapMs: 180,
+  secondLineMinHoldMs: 1320,
+  secondLineSharedWaitCapMs: 520,
+  secondLineExitBufferMs: 160,
+  thirdLineHoldMs: 620,
+  fallCharDelayMs: 36,
+  fallAnimationMs: 420
+};
+const GENERATION_LINE_TRANSITION_MS = 520;
 
 const INTRO_PREVIEW_LIBRARY = {
   spring_night: [
@@ -296,11 +300,17 @@ const nodes = {
   revealLine: document.getElementById("reveal-line"),
   endRunBtn: document.getElementById("end-run-btn"),
   generationOverlay: document.getElementById("generation-overlay"),
-  generationLine: document.getElementById("generation-line"),
+  generationLineA: document.getElementById("generation-line-a"),
+  generationLineB: document.getElementById("generation-line-b"),
   resultCards: document.getElementById("result-cards"),
   resultRail: document.getElementById("result-rail"),
   resultSource: document.getElementById("result-source"),
   restartBtn: document.getElementById("restart-btn")
+};
+
+const generationSequenceState = {
+  activeLineIndex: 0,
+  hasVisibleLine: false
 };
 
 const ctx = nodes.canvas.getContext("2d");
@@ -795,8 +805,20 @@ function hideGenerationOverlay() {
   resetGenerationSequence();
 }
 
-function renderGenerationLine(text, falling = false) {
-  nodes.generationLine.innerHTML = "";
+function getGenerationLineNode(index) {
+  return index === 0 ? nodes.generationLineA : nodes.generationLineB;
+}
+
+function getActiveGenerationLineNode() {
+  return getGenerationLineNode(generationSequenceState.activeLineIndex);
+}
+
+function getInactiveGenerationLineNode() {
+  return getGenerationLineNode(generationSequenceState.activeLineIndex === 0 ? 1 : 0);
+}
+
+function renderGenerationLine(targetNode, text, falling = false) {
+  targetNode.innerHTML = "";
   let charIndex = 0;
 
   [text].forEach((rowText) => {
@@ -807,46 +829,100 @@ function renderGenerationLine(text, falling = false) {
       const span = document.createElement("span");
       span.className = "generation-line-char";
       span.textContent = char;
-      span.style.setProperty("--char-delay", `${charIndex * 0.12}s`);
+      span.style.setProperty("--char-delay", `${(charIndex * GENERATION_TIMING.fallCharDelayMs) / 1000}s`);
       row.appendChild(span);
       charIndex += 1;
     });
 
-    nodes.generationLine.appendChild(row);
+    targetNode.appendChild(row);
   });
 
-  nodes.generationLine.classList.toggle("generation-step-falling", falling);
+  targetNode.classList.toggle("generation-step-falling", falling);
 }
 
 function resetGenerationSequence() {
-  nodes.generationLine.classList.remove("generation-step-visible", "generation-step-falling");
-  nodes.generationLine.innerHTML = "";
+  [nodes.generationLineA, nodes.generationLineB].forEach((node) => {
+    node.classList.remove("generation-step-visible", "generation-step-falling");
+    node.innerHTML = "";
+  });
+  generationSequenceState.activeLineIndex = 0;
+  generationSequenceState.hasVisibleLine = false;
+}
+
+function getGenerationFallDuration(text) {
+  return (Math.max(text.length - 1, 0) * GENERATION_TIMING.fallCharDelayMs) + GENERATION_TIMING.fallAnimationMs;
+}
+
+function trackAsyncTask(promise) {
+  const state = {
+    settled: false,
+    promise: null
+  };
+
+  state.promise = promise.then(
+    (value) => {
+      state.settled = true;
+      return value;
+    },
+    (error) => {
+      state.settled = true;
+      throw error;
+    }
+  );
+
+  return state;
+}
+
+async function showGenerationText(text) {
+  const previousNode = generationSequenceState.hasVisibleLine ? getActiveGenerationLineNode() : null;
+  const nextNode = previousNode ? getInactiveGenerationLineNode() : getActiveGenerationLineNode();
+
+  renderGenerationLine(nextNode, text);
+  nextNode.classList.remove("generation-step-visible", "generation-step-falling");
+
+  await wait(16);
+  nextNode.classList.add("generation-step-visible");
+
+  if (previousNode) {
+    previousNode.classList.remove("generation-step-visible", "generation-step-falling");
+  }
+
+  generationSequenceState.hasVisibleLine = true;
+  generationSequenceState.activeLineIndex = nextNode === nodes.generationLineA ? 0 : 1;
+
+  await wait(GENERATION_LINE_TRANSITION_MS);
+
+  if (previousNode) {
+    previousNode.innerHTML = "";
+  }
 }
 
 async function playGenerationSequence(generationTask) {
-  showGenerationOverlay();
-  renderGenerationLine(GENERATION_LINES[0]);
-  nodes.generationLine.classList.add("generation-step-visible");
-  await wait(GENERATION_STEP_ONE_MS);
-  nodes.generationLine.classList.remove("generation-step-visible");
-  await wait(GENERATION_STEP_GAP_MS);
-  renderGenerationLine(GENERATION_LINES[1]);
-  nodes.generationLine.classList.add("generation-step-visible");
+  const trackedGenerationTask = trackAsyncTask(generationTask);
 
-  const secondLineMinimumWait = wait(GENERATION_STEP_TWO_MIN_MS);
-  const result = await generationTask;
+  showGenerationOverlay();
+  await showGenerationText(GENERATION_LINES[0]);
+  await wait(GENERATION_TIMING.firstLineHoldMs);
+  await wait(GENERATION_TIMING.betweenLinesGapMs);
+  await showGenerationText(GENERATION_LINES[1]);
+  const secondLineMinimumWait = wait(GENERATION_TIMING.secondLineMinHoldMs);
   await secondLineMinimumWait;
-  await wait(GENERATION_STEP_TWO_EXIT_BUFFER_MS);
-  nodes.generationLine.classList.remove("generation-step-visible");
-  await wait(GENERATION_STEP_GAP_MS);
-  renderGenerationLine(GENERATION_LINES[2], false);
-  nodes.generationLine.classList.add("generation-step-visible");
-  await wait(GENERATION_STEP_THREE_HOLD_MS);
-  nodes.generationLine.classList.add("generation-step-falling");
-  await wait(
-    (GENERATION_LINES[2].length - 1) * GENERATION_FALL_CHAR_DELAY_MS +
-      GENERATION_FALL_ANIMATION_MS
-  );
+
+  if (!trackedGenerationTask.settled) {
+    await Promise.race([
+      trackedGenerationTask.promise.then(() => undefined),
+      wait(GENERATION_TIMING.secondLineSharedWaitCapMs)
+    ]);
+  }
+
+  await wait(GENERATION_TIMING.secondLineExitBufferMs);
+  await wait(GENERATION_TIMING.betweenLinesGapMs);
+  await showGenerationText(GENERATION_LINES[2]);
+  const thirdLineMinimumWait = wait(GENERATION_TIMING.thirdLineHoldMs);
+  const result = await trackedGenerationTask.promise;
+  await thirdLineMinimumWait;
+  getActiveGenerationLineNode().classList.add("generation-step-falling");
+  await wait(getGenerationFallDuration(GENERATION_LINES[2]));
   return result;
 }
 
@@ -879,8 +955,10 @@ function endRun(reason) {
     .catch((error) => {
       appState.generating = false;
       resetGenerationSequence();
-      nodes.generationLine.textContent = error.message || "生成失败";
-      nodes.generationLine.classList.add("generation-step-visible");
+      renderGenerationLine(nodes.generationLineA, error.message || "生成失败");
+      nodes.generationLineA.classList.add("generation-step-visible");
+      generationSequenceState.activeLineIndex = 0;
+      generationSequenceState.hasVisibleLine = true;
     });
 }
 
